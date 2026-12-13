@@ -35,3 +35,4 @@ __pycache__/
 
 # Landing-page verification screenshots (desktop/phone captures); regenerate with tools/shot-site.js
 /site/.shots/
+.vercel

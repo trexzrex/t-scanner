@@ -86,8 +86,17 @@
   var search = document.getElementById("q");
   var empty = document.getElementById("empty");
   var count = document.getElementById("count");
+  var showAll = document.getElementById("show-all");
+  var showAllLabel = document.getElementById("show-all-label");
   var section = -1; /* -1 is every section */
   var query = "";
+  var expanded = false;
+  var MOBILE_LIMIT = 10;
+  var narrow = window.matchMedia("(max-width: 620px)");
+
+  function isNarrow() {
+    return narrow.matches;
+  }
 
   function word(tool, kind) {
     return tool[kind][lang] || tool[kind].id || "";
@@ -152,20 +161,45 @@
   function render() {
     if (!grid) return;
     grid.textContent = "";
-    var shown = 0;
+    var list = [];
     for (var i = 0; i < data.tools.length; i++) {
-      var tool = data.tools[i];
-      if (!matches(tool)) continue;
-      grid.appendChild(buildTool(tool));
-      shown++;
+      if (matches(data.tools[i])) list.push(data.tools[i]);
     }
-    if (empty) empty.hidden = shown !== 0;
+    /* On a phone the catalogue starts short: ten cards and a way to see
+       the rest. The filter and the search box still reach every tool. */
+    var limit = isNarrow() && !expanded ? MOBILE_LIMIT : list.length;
+    for (var j = 0; j < list.length && j < limit; j++) {
+      grid.appendChild(buildTool(list[j]));
+    }
+    var shown = Math.min(list.length, limit);
+    if (empty) empty.hidden = list.length !== 0;
     if (count) {
       count.textContent = lang === "en"
         ? shown + " of " + data.tools.length + " tools"
         : shown + " dari " + data.tools.length + " alat";
     }
+    if (showAll) {
+      var left = list.length - shown;
+      showAll.hidden = !(isNarrow() && !expanded && left > 0);
+      if (!showAll.hidden && showAllLabel) {
+        showAllLabel.textContent = lang === "en"
+          ? "Show all " + list.length + " tools"
+          : "Tampilkan semua " + list.length + " alat";
+      }
+    }
   }
+
+  if (showAll) {
+    showAll.addEventListener("click", function () {
+      expanded = true;
+      render();
+    });
+  }
+
+  /* Crossing the breakpoint turns the long list back on, or hides it again. */
+  var onNarrow = function () { render(); };
+  if (narrow.addEventListener) narrow.addEventListener("change", onNarrow);
+  else if (narrow.addListener) narrow.addListener(onNarrow);
 
   /* ---------- mobile menu ---------- */
 
