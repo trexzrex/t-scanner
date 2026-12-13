@@ -448,7 +448,7 @@ private fun ExportDialog(pdf: Saved, word: Boolean, onClose: () -> Unit) {
   }
 }
 
-// Files → Google Drive: what's in the synced "PDF Tools" folder. Files only in Drive stay there until chosen: tap the
+// Files → Google Drive: what's in the synced "T-Scanner" folder. Files only in Drive stay there until chosen: tap the
 // download icon, or hold a file to select several (a whole day at once) and download them.
 @Composable
 private fun ColumnScope.DriveFiles(query: String, folder: String?, onOpenFolder: (String) -> Unit) {

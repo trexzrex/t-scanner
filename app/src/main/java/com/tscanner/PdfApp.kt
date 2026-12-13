@@ -54,7 +54,7 @@ object DefaultPdf {
   }
 
   /**
-   * Opens a small PDF the way any app would. With no default set, the phone shows its app picker: choosing PDF Tools
+   * Opens a small PDF the way any app would. With no default set, the phone shows its app picker: choosing T-Scanner
    * and "Always" makes it the default, and the PDF then opens in our viewer.
    */
   fun ask() {
@@ -88,7 +88,7 @@ object DefaultPdf {
   }
 }
 
-/** Settings → Default PDF app: says who opens PDFs now, and gets PDF Tools chosen. */
+/** Settings → Default PDF app: says who opens PDFs now, and gets T-Scanner chosen. */
 @Composable
 fun DefaultPdfRow() {
   var holder by remember { mutableStateOf(DefaultPdf.holder()) }

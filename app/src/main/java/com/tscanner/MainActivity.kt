@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
     takeIncoming(intent)
   }
 
-  /** Shows PDF Tools in "Open with" for PDFs, where the in-app viewer exists to open them. */
+  /** Shows T-Scanner in "Open with" for PDFs, where the in-app viewer exists to open them. */
   private fun registerAsPdfHandler() {
     if (!Viewer.supported) return
     packageManager.setComponentEnabledSetting(ComponentName(this, "com.tscanner.PdfHandler"), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)

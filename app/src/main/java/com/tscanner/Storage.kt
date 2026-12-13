@@ -17,8 +17,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.io.File
 
-// Outputs live in the app's files folder ("PDF Tools", one level of folders) so they survive restarts; the cache can
-// be purged by the OS. The same folder the Expo app used, so its files carry over.
+// Outputs live in the app's files folder ("T-Scanner", one level of folders) so they survive restarts; the cache can
+// be purged by the OS.
 
 data class Saved(val name: String, val path: String, val size: Long, val modified: Long)
 data class Folder(val name: String, val path: String)
@@ -47,9 +47,20 @@ private val BAD = Regex("[\\\\/:*?\"<>|]+")
 fun cleanName(s: String) = s.replace(BAD, "_").trim()
 
 /** The name of the folder the app keeps its own files in. */
-const val ROOT_NAME = "PDF Tools"
+const val ROOT_NAME = "T-Scanner"
 
-fun rootFolder(): File = File(appContext.filesDir, ROOT_NAME).apply { mkdirs() }
+/** Folder name used before the rebrand: renamed in place on first start so saved files stay where they were. */
+private const val LEGACY_ROOT_NAME = "PDF Tools"
+
+fun rootFolder(): File {
+  val dir = File(appContext.filesDir, ROOT_NAME)
+  if (!dir.exists()) {
+    val legacy = File(appContext.filesDir, LEGACY_ROOT_NAME)
+    if (legacy.isDirectory) legacy.renameTo(dir)
+  }
+  dir.mkdirs()
+  return dir
+}
 
 fun createFolder(name: String): Folder = synchronized(FileRecovery) {
   val clean = cleanName(name).takeUnless { it.isEmpty() || it == "." || it == ".." } ?: "New Folder"
@@ -80,7 +91,7 @@ private fun insideRoot(path: String) = File(path).canonicalPath.startsWith(rootF
 /** A file in the app's own Files (not a copy of something opened from another app or the phone's storage). */
 fun inFiles(path: String) = insideRoot(path)
 
-// Only ever deletes inside the app's "PDF Tools" folder: never a file the user picked from their own storage.
+// Only ever deletes inside the app's "T-Scanner" folder: never a file the user picked from their own storage.
 fun removeFolder(path: String) {
   if (!insideRoot(path)) return
   FileRecovery.trash(File(path))
@@ -211,7 +222,7 @@ fun openExternally(path: String, name: String = File(path).name) {
     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
   }
   val ctx = hostActivity ?: appContext
-  // When PDF Tools is the default PDF app, a plain "view" would come straight back here: offer every other app instead.
+  // When T-Scanner is the default PDF app, a plain "view" would come straight back here: offer every other app instead.
   val pick = if (mimeOf(name) != "application/pdf") view
   else Intent.createChooser(view, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(appContext, "com.tscanner.PdfHandler")))
   try {

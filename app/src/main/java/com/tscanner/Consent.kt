@@ -45,7 +45,7 @@ import kotlinx.coroutines.delay
 // fits without scrolling: what the app does with your files, then a tick for each document.
 
 // The contact address shown in the privacy policy (and on its web page, built from this file by scripts/build_policy_page.py).
-private const val CONTACT = "bhingesamarth@gmail.com"
+private const val CONTACT = "github.com/trexzrex/t-scanner/issues"
 
 private val POINTS = listOf(
   I.cellphoneLock to "Every tool runs on this phone",
@@ -55,7 +55,7 @@ private val POINTS = listOf(
 )
 
 private val PRIVACY = """1. What we collect
-PDF Tools does not require an account to use its tools. If you enable Google Drive sync, the app stores your chosen Google account email and sync settings on this device. We do not receive your documents or account data.
+T-Scanner does not require an account to use its tools. If you enable Google Drive sync, the app stores your chosen Google account email and sync settings on this device. We do not receive your documents or account data.
 
 2. Where your files live
 Every tool runs entirely on this device. Saved PDFs are kept in the app's own private storage, which other apps cannot read. They are never sent to us, because there is nowhere to send them to.
@@ -79,7 +79,7 @@ If this policy changes in a way that matters, the app will show it to you again 
 Questions about this policy: $CONTACT"""
 
 private val TERMS = """1. The app
-PDF Tools is provided free of charge, as is, for use on your own device.
+T-Scanner is provided free of charge, as is, for use on your own device.
 
 2. Your files are your responsibility
 The app changes documents you choose, and some changes cannot be undone: redaction removes content for good, a password locks a file, cropping discards part of a page. Keep your own copy of anything you cannot afford to lose. We have no copy and cannot recover one for you.

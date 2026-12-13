@@ -28,14 +28,17 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 
 // Two-way Google Drive sync for the app's saved PDFs, run whenever a file changes.
-// Everything saved on the phone goes up to a "PDF Tools" folder in the user's Drive (files plus one level of folders),
+// Everything saved on the phone goes up to a "T-Scanner" folder in the user's Drive (files plus one level of folders),
 // and edits, renames, moves and deletions on both sides go both ways. Files only in Drive stay there until the user
 // downloads them, so the app never fills the phone on its own. Uses the drive.file scope, so the app only sees what it
 // created. Each run is a three-way compare of phone, Drive and the last sync.
 
 private const val API = "https://www.googleapis.com/drive/v3"
 private const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
-private const val ROOT = "PDF Tools"
+private const val ROOT = "T-Scanner"
+
+/** Drive folder name used before the rebrand; renamed in place on the next sync so nothing is uploaded twice. */
+private const val LEGACY_ROOT = "PDF Tools"
 private const val FOLDER_MIME = "application/vnd.google-apps.folder"
 
 @Serializable
@@ -166,10 +169,23 @@ object Backup {
         if (e.status != 404) throw e
       }
     }
-    val q = URLEncoder.encode("name='$ROOT' and mimeType='$FOLDER_MIME' and 'root' in parents and trashed=false", "UTF-8")
-    val found = call(token, "$API/files?q=$q&fields=files(id)").optJSONArray("files")
-    if (found != null && found.length() > 0) return found.getJSONObject(0).getString("id")
+    findRoot(token, ROOT)?.let { return it }
+    // Folder from before the rebrand: rename it in place instead of starting a second, empty one.
+    findRoot(token, LEGACY_ROOT)?.let { id ->
+      try {
+        call(token, "$API/files/$id?fields=id", "PATCH", JSONObject().put("name", ROOT))
+        return id
+      } catch (e: DriveError) {
+        if (e.status != 404) throw e
+      }
+    }
     return call(token, "$API/files?fields=id", "POST", JSONObject().put("name", ROOT).put("mimeType", FOLDER_MIME)).getString("id")
+  }
+
+  private fun findRoot(token: String, name: String): String? {
+    val q = URLEncoder.encode("name='$name' and mimeType='$FOLDER_MIME' and 'root' in parents and trashed=false", "UTF-8")
+    val found = call(token, "$API/files?q=$q&fields=files(id)").optJSONArray("files")
+    return if (found != null && found.length() > 0) found.getJSONObject(0).getString("id") else null
   }
 
   private fun createFolderInDrive(token: String, parent: String, name: String): String =

@@ -131,7 +131,7 @@ internal fun slidesToPptx(slides: List<PptxSlide>): ByteArray {
 // read the format scheme's three lists eagerly.
 private fun themeXml(head: String) = buildString {
   append(head)
-  append("<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"PDF Tools\">")
+  append("<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"T-Scanner\">")
   append("<a:themeElements><a:clrScheme name=\"Office\"><a:dk1><a:srgbClr val=\"000000\"/></a:dk1><a:lt1><a:srgbClr val=\"FFFFFF\"/></a:lt1>")
   append("<a:dk2><a:srgbClr val=\"44546A\"/></a:dk2><a:lt2><a:srgbClr val=\"E7E6E6\"/></a:lt2>")
   listOf("4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47").forEachIndexed { i, v -> append("<a:accent${i + 1}><a:srgbClr val=\"$v\"/></a:accent${i + 1}>") }

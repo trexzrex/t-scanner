@@ -10,7 +10,7 @@ class HomeRowsTest {
     val previous = Lang.pref
     try {
       Lang.set(AppLang.EN)
-      assertEquals("On this phone", locationOf("/data/user/0/com.tscanner/files/PDF Tools/report.pdf"))
+      assertEquals("On this phone", locationOf("/data/user/0/com.tscanner/files/T-Scanner/report.pdf"))
     } finally {
       Lang.set(previous)
     }
@@ -18,7 +18,7 @@ class HomeRowsTest {
 
   @Test
   fun aFileInAFolderNamesThatFolder() {
-    assertEquals("Invoices", locationOf("/data/user/0/com.tscanner/files/PDF Tools/Invoices/report.pdf"))
+    assertEquals("Invoices", locationOf("/data/user/0/com.tscanner/files/T-Scanner/Invoices/report.pdf"))
   }
 
   @Test
