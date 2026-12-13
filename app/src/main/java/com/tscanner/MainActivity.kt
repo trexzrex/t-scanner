@@ -28,6 +28,7 @@ var hostActivity: MainActivity? = null
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
+    setTheme(R.style.AppTheme)
     super.onCreate(savedInstanceState)
     appContext = applicationContext
     hostActivity = this
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
     registerAsPdfHandler()
     if (savedInstanceState == null) takeIncoming(intent)
     setContent { App() }
+    if (savedInstanceState == null && intent.action == Intent.ACTION_MAIN) showLaunchSplash()
   }
 
   // singleTask: a PDF opened while the app is already running arrives here instead of in a new activity.

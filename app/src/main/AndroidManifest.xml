@@ -45,6 +45,7 @@
       android:exported="true"
       android:launchMode="singleTask"
       android:screenOrientation="portrait"
+      android:theme="@style/AppStartingTheme"
       android:windowSoftInputMode="adjustResize"
       tools:ignore="Instantiatable">
       <intent-filter>
