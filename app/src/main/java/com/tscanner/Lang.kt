@@ -1,0 +1,382 @@
+package com.tscanner
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+
+// The app speaks Indonesian or English. The choice is remembered on the phone.
+//
+// Every string the user reads goes through `tr`, so switching the language changes the whole app at once. The tool
+// catalog keeps its own titles in ToolText.kt, in both languages.
+
+enum class AppLang(val code: String) { ID("id"), EN("en") }
+
+object Lang {
+  private val file get() = File(appContext.filesDir, "lang.txt")
+
+  var pref by mutableStateOf(read())
+    private set
+
+  // A fresh install starts in Indonesian; the choice is remembered after that.
+  private fun read(): AppLang = try {
+    when (file.takeIf { it.exists() }?.readText()?.trim()) {
+      "en" -> AppLang.EN
+      else -> AppLang.ID
+    }
+  } catch (_: Exception) {
+    AppLang.ID
+  }
+
+  fun set(lang: AppLang) {
+    pref = lang
+    try { file.writeText(lang.code) } catch (_: Exception) {}
+  }
+}
+
+// The two languages' words, side by side: Indonesian first, English second. The key is what the code asks for.
+internal val WORDS: Map<String, Pair<String, String>> = mapOf(
+  // Navigation
+  "nav.home" to Pair("Beranda", "Home"),
+  "nav.tools" to Pair("Tools", "Tools"),
+  "nav.camera" to Pair("Kamera", "Camera"),
+  "nav.files" to Pair("File", "Files"),
+  "nav.settings" to Pair("Setting", "Settings"),
+
+  // Home
+  "home.search" to Pair("Cari dokumen", "Search documents"),
+  "home.shortcuts" to Pair("Pintasan", "Shortcuts"),
+  "home.recent" to Pair("Dokumen terbaru", "Recent documents"),
+  "home.seeAll" to Pair("Lihat semua", "See all"),
+  "home.noMatch" to Pair("Tidak ada alat yang cocok dengan \"%s\".", "No tool matches \"%s\"."),
+  "home.onPhone" to Pair("Di perangkat ini", "On this phone"),
+  "home.openFile" to Pair("Buka %s", "Open %s"),
+  "home.greeting.morning" to Pair("Selamat pagi!", "Good morning!"),
+  "home.greeting.afternoon" to Pair("Selamat siang!", "Good afternoon!"),
+  "home.greeting.evening" to Pair("Selamat malam!", "Good evening!"),
+
+  // Tools
+  "tools.subtitle" to Pair("%d alat PDF dan gambar", "%d PDF and image tools"),
+  "tools.search" to Pair("Cari alat...", "Search tools..."),
+  "tools.all" to Pair("Semua", "All"),
+  "tools.files" to Pair("Alat berkas", "File tools"),
+  "tools.allFiles" to Pair("Lihat semua", "See all"),
+  "tools.pinned" to Pair("Disematkan · %d", "Pinned · %d"),
+  "tools.noMatch" to Pair("Tidak ada alat yang cocok dengan \"%s\".", "No tool matches \"%s\"."),
+
+  // Files
+  "files.title" to Pair("File", "Files"),
+  "files.saved" to Pair("Tersimpan", "Saved"),
+  "files.phone" to Pair("Perangkat", "Phone"),
+  "files.drive" to Pair("Drive", "Drive"),
+  "files.trash" to Pair("Sampah", "Trash"),
+  "files.search" to Pair("Cari file...", "Search files..."),
+  "files.searchPhone" to Pair("Cari PDF di perangkat ini...", "Search PDFs on this phone..."),
+  "files.all" to Pair("Semua file", "All files"),
+  "files.folders" to Pair("Folder", "Folders"),
+  "files.folderName" to Pair("Nama folder", "Folder name"),
+  "files.newFolder" to Pair("Folder baru", "New folder"),
+  "files.create" to Pair("Buat", "Create"),
+  "files.createFolder" to Pair("Buat folder", "Create a folder"),
+  "files.rename" to Pair("Ganti nama", "Rename"),
+  "files.renameFile" to Pair("Ganti Nama File", "Rename File"),
+  "files.renameFolder" to Pair("Ganti Nama Folder", "Rename Folder"),
+  "files.fileName" to Pair("Nama file", "File name"),
+  "files.save" to Pair("Simpan", "Save"),
+  "files.delete" to Pair("Hapus", "Delete"),
+  "files.share" to Pair("Bagikan", "Share"),
+  "files.move" to Pair("Pindahkan ke folder", "Move to folder"),
+  "files.moveFile" to Pair("Pindahkan File", "Move File"),
+  "files.allRoot" to Pair("Semua File (Akar)", "All Files (Root)"),
+  "files.moveOut" to Pair("Pindahkan keluar dari folder ini", "Move out of this folder"),
+  "files.versionHistory" to Pair("Riwayat versi", "Version history"),
+  "files.saveWord" to Pair("Simpan sebagai Word", "Save as Word doc"),
+  "files.saveJpeg" to Pair("Simpan sebagai JPEG", "Save as JPEG"),
+  "files.editScan" to Pair("Edit hasil pindai", "Edit scan"),
+  "files.inDrive" to Pair("Di Google Drive", "In Google Drive"),
+  "files.driveSync" to Pair("Tersinkron dengan Google Drive", "Synced with Google Drive"),
+  "files.pdfsOnPhone" to Pair("Semua PDF di perangkat ini", "Every PDF on this phone"),
+  "files.trashHint" to Pair("Pulihkan file dan folder yang dihapus", "Restore deleted files and folders"),
+  "files.emptyFolder" to Pair("Folder ini kosong", "This folder is empty"),
+  "files.noFiles" to Pair("Belum ada file", "No files yet"),
+  "files.outsideFolder" to Pair("File yang disimpan di luar folder akan muncul di sini.", "Files you save outside a folder appear here."),
+  "files.scanDoc" to Pair("Pindai dokumen", "Scan a document"),
+  "files.browseTools" to Pair("Lihat alat", "Browse tools"),
+  "files.noFolders" to Pair("Belum ada folder. Buat folder dulu untuk menata file.", "No folders exist yet. Create a folder first to organize files."),
+  "files.cancel" to Pair("Batal", "Cancel"),
+  "files.filter.all" to Pair("Semua", "All"),
+  "files.filter.recent" to Pair("Terbaru", "Recent"),
+  "files.filter.large" to Pair("5 MB+", "5 MB+"),
+  "files.filter.onPhone" to Pair("Di perangkat ini", "On this phone"),
+  "files.filter.driveOnly" to Pair("Hanya di Drive", "Only in Drive"),
+  "files.emptyFolderBody" to Pair("Pindahkan file ke folder ini atau buat PDF baru di dalamnya.", "Move files into this folder or generate new PDFs."),
+  "files.noFilesBody" to Pair("PDF yang kamu gabung, pisah, kompres, atau pindai tersimpan di sini, supaya bisa kamu bagikan lagi nanti.", "PDFs you merge, split, compress or scan are saved here, so you can share them again later."),
+  "files.backAll" to Pair("Kembali ke Semua File", "Back to All Files"),
+
+  // Phone
+  "phone.title" to Pair("PDF di perangkat ini", "PDFs on this phone"),
+  "phone.subtitle" to Pair("Semua PDF di perangkat ini", "Every PDF on this phone"),
+  "phone.allowTitle" to Pair("Izinkan akses file", "Allow access to files"),
+  "phone.allowBody" to Pair("Izinkan akses sekali, lalu semua PDF di perangkat ini (Downloads, WhatsApp, Documents) muncul di sini dan bisa dicari. Tidak ada yang keluar dari perangkat.", "Allow access to your files once, and every PDF on this phone (Downloads, WhatsApp, Documents) shows up here, searchable. Nothing leaves your phone."),
+  "phone.allowCta" to Pair("Izinkan akses", "Allow access"),
+  "phone.browseCta" to Pair("Cari PDF", "Browse for a PDF"),
+  "phone.legacyBody" to Pair("Pilih PDF dari file perangkat dan langsung terbuka di sini.", "Pick a PDF from your phone's files and it opens right here."),
+  "phone.looking" to Pair("Mencari PDF.", "Looking for PDFs."),
+  "phone.none" to Pair("Tidak ada PDF di perangkat ini.", "No PDFs found on this phone."),
+  "phone.noMatch" to Pair("Tidak ada PDF yang cocok dengan \"%s\".", "No PDFs match \"%s\"."),
+  "phone.rescan" to Pair("Pindai ulang", "Rescan"),
+  "phone.scanning" to Pair("Memindai…", "Scanning…"),
+
+  // Settings
+  "settings.language" to Pair("Bahasa aplikasi", "App language"),
+  "settings.title" to Pair("Setting", "Settings"),
+  "settings.appearance" to Pair("Tampilan", "Appearance"),
+  "settings.storage" to Pair("Penyimpanan", "Storage"),
+  "settings.scanning" to Pair("Pemindaian", "Scanning"),
+  "settings.drive" to Pair("Google Drive", "Google Drive"),
+  "settings.privacy" to Pair("Privasi", "Privacy"),
+  "settings.about" to Pair("Tentang", "About"),
+  "settings.theme.system" to Pair("Sistem", "System"),
+  "settings.theme.light" to Pair("Terang", "Light"),
+  "settings.theme.dark" to Pair("Gelap", "Dark"),
+  "settings.savedFiles" to Pair("File tersimpan", "Saved files"),
+  "settings.spaceUsed" to Pair("Ruang terpakai", "Space used"),
+  "settings.deleteAll" to Pair("Hapus semua file tersimpan", "Delete all saved files"),
+  "settings.scanSearchable" to Pair("Pindai hasil scan dapat dicari", "Make scans searchable"),
+  "settings.version" to Pair("Versi", "Version"),
+  "settings.engine" to Pair("Mesin PDF", "PDF engine"),
+  "settings.terms" to Pair("Kebijakan Privasi & Ketentuan", "Privacy Policy & Terms"),
+  "settings.onPhone" to Pair("Diproses di perangkat ini", "Processed on this phone"),
+  "settings.offline" to Pair("Bekerja offline", "Works offline"),
+  "settings.offlineBody" to Pair("Tidak perlu akun untuk memakai alat PDF. Sinkronisasi Drive butuh koneksi.", "No account needed to use the PDF tools. Drive sync needs a connection."),
+  "settings.onPhoneBody" to Pair("PDF hanya disinkronkan bila Google Drive diaktifkan. Sampah lokal dan riwayat versi tidak disinkronkan.", "PDFs sync only if you enable Google Drive. Local Trash and version history are not synced."),
+
+  // Trash
+  "trash.expire" to Pair("Item lokal kedaluwarsa setelah 30 hari.", "Local items expire after 30 days."),
+  "trash.empty" to Pair("Sampah kosong.", "Nothing in Trash."),
+  "trash.deleted" to Pair("Dihapus %s · Ketuk untuk memulihkan", "Deleted %s · Tap to restore"),
+  "trash.latest" to Pair("Versi sebelumnya terbaru", "Latest previous version"),
+  "trash.previous" to Pair("Versi sebelumnya %d", "Previous version %d"),
+  "trash.noVersions" to Pair("Belum ada versi sebelumnya. Menyimpan perubahan pada hasil pindai atau anotasinya menyimpan PDF sebelumnya.", "No previous versions. Saving changes to this scan or its markup keeps the previous PDF."),
+  "trash.restore" to Pair("Pulihkan", "Restore"),
+  "trash.restoreTitle" to Pair("Pulihkan versi ini?", "Restore this version?"),
+  "trash.restoreBody" to Pair("PDF saat ini tetap ada di riwayat versi.", "The current PDF will be kept in version history."),
+
+  // Files
+  "files.opFailed" to Pair("Operasi file gagal.", "File operation failed."),
+  "files.noMatchFiles" to Pair("Tidak ada file yang cocok", "No matching files"),
+  "files.summaryAcross" to Pair("%1\$d file di %2\$d folder · %3\$s di perangkat ini", "%1\$d files across %2\$d folders · %3\$s on this phone"),
+  "files.summaryFiles" to Pair("%1\$d file · %2\$s di perangkat ini", "%1\$d files · %2\$s on this phone"),
+  "files.folderHint" to Pair("Masukkan nama folder ini", "Enter a name for this folder"),
+  "files.deleteFileTitle" to Pair("Hapus file ini?", "Delete this file?"),
+  "files.toTrashTitle" to Pair("Pindahkan ke Sampah?", "Move to Trash?"),
+  "files.toTrashBody" to Pair("\"%s\" bisa dipulihkan dari Sampah lokal selama 30 hari.", "\"%s\" can be restored from local Trash for 30 days."),
+  "files.deleteFolderTitle" to Pair("Hapus folder?", "Delete folder?"),
+  "files.deleteFolderBody" to Pair("\"%1\$s\" dan %2\$s di dalamnya", "\"%1\$s\" and %2\$s inside"),
+  "files.trashFolderTitle" to Pair("Pindahkan folder ke Sampah?", "Move folder to Trash?"),
+  "files.trashFolderBody" to Pair("\"%s\" dan isinya bisa dipulihkan selama 30 hari.", "\"%s\" and its contents can be restored for 30 days."),
+  "files.noMatchNamed" to Pair("Tidak ada file yang cocok dengan \"%s\".", "No files match \"%s\"."),
+  "files.more" to Pair("Lainnya", "More"),
+  "files.renameBody" to Pair("Ganti nama \"%s\"", "Rename \"%s\""),
+  "files.alsoInDrive" to Pair("%s juga ada di Google Drive kamu.", "%s is also in your Google Drive."),
+  "files.trashLocal" to Pair("Pindahkan ke Sampah lokal saja", "Move to local Trash only"),
+  "files.trashBoth" to Pair("Pindahkan ke Sampah di ponsel dan Drive", "Move to Trash on phone and Drive"),
+  "files.trashBothBody" to Pair("Ponsel hanya menyimpan salinan Drive; kamu bisa mengunduhnya lagi dari Files → Google Drive. Pindahkan ke Sampah di ponsel dan Drive akan memindahkan salinan Drive ke Sampah Drive selama 30 hari.", "Phone only keeps the Drive copy; you can download it again from Files → Google Drive. Phone and Drive moves the Drive copy to Drive's Trash for 30 days."),
+  "files.openFolder" to Pair("Buka %s", "Open %s"),
+  "files.toTrashAction" to Pair("Pindahkan ke Sampah", "Move to Trash"),
+  "files.convertFail" to Pair("Tidak bisa mengubah PDF ini", "Couldn’t convert this PDF"),
+  "files.convertFailBody" to Pair(" mungkin terlindungi kata sandi atau rusak.", "It may be password-protected or damaged."),
+  "files.savingWord" to Pair("Menyimpan sebagai Word…", "Saving as Word doc…"),
+  "files.savingJpeg" to Pair("Menyimpan sebagai JPEG…", "Saving as JPEG…"),
+  "files.savingBody" to Pair("Setiap halaman dikonversi di perangkat ini.", "Every page is converted on this phone."),
+  "files.somethingWrong" to Pair("Terjadi kesalahan.", "Something went wrong."),
+  "files.savedWord" to Pair("Dokumen Word tersimpan", "Word doc saved"),
+  "files.savedJpegs" to Pair("JPEG tersimpan", "JPEGs saved"),
+  "files.savedJpeg" to Pair("JPEG tersimpan", "JPEG saved"),
+  "files.savedBody" to Pair("%1\$s · %2\$s · di Files", "%1\$s · %2\$s · in Files"),
+  "files.open" to Pair("Buka", "Open"),
+  "files.openInApp" to Pair("Di aplikasi Word atau dokumen kamu", "In your Word or docs app"),
+  "files.openZip" to Pair("ZIP dengan satu JPEG per halaman", "A ZIP with one JPEG per page"),
+  "files.openGallery" to Pair("Di galeri atau aplikasi foto kamu", "In your gallery or photo app"),
+  "files.saveToDevice" to Pair("Simpan ke perangkat", "Save to device"),
+  "files.pickFolder" to Pair("Pilih folder, seperti Downloads", "Pick a folder, like Downloads"),
+  "files.savedTo" to Pair("Tersimpan ke %s", "Saved to %s"),
+  "files.saveToDrive" to Pair("Simpan ke Google Drive", "Save to Google Drive"),
+  "files.driveFolder" to Pair("Folder PDF Tools · %s", "PDF Tools folder · %s"),
+  "files.driveOff" to Pair("Nyalakan sinkronisasi Drive di Setting dulu", "Turn on Drive sync in Settings first"),
+  "files.uploaded" to Pair("Unggah ke PDF Tools di Drive kamu", "Uploaded to PDF Tools in your Drive"),
+  "files.shareBody" to Pair("Kirim ke aplikasi atau kontak", "Send to an app or contact"),
+  "files.driveOffTitle" to Pair("Sinkronisasi Google Drive mati", "Google Drive sync is off"),
+  "files.driveOffBody" to Pair("Nyalakan supaya PDF dan folder kamu sama di perangkat ini dan di Google Drive milikmu sendiri.", "Turn it on to keep your PDFs and folders the same on this phone and in your own Google Drive."),
+  "files.turnOnSettings" to Pair("Nyalakan di Setting", "Turn on in Settings"),
+  "files.downloading" to Pair("Mengunduh %1\$d dari %2\$d.", "Downloading %1\$d of %2\$d."),
+  "files.downloadingShort" to Pair("Mengunduh…", "Downloading…"),
+  "files.cancelSelection" to Pair("Batalkan pilihan", "Cancel selection"),
+  "files.selected" to Pair("%s dipilih", "%s selected"),
+  "files.toDownload" to Pair("%1\$s untuk diunduh%2\$s", "%1\$s to download%2\$s"),
+  "files.alreadyHere" to Pair(" · %d sudah ada di sini", " · %d already here"),
+  "files.onPhoneHere" to Pair("Sudah ada di perangkat ini", "Already on this phone"),
+  "files.download" to Pair("Unduh", "Download"),
+  "files.syncing" to Pair("Menyinkron…", "Syncing…"),
+  "files.syncNow" to Pair("Sinkron sekarang", "Sync now"),
+  "files.noneHere" to Pair("Tidak ada file %s di sini.", "No %s files here."),
+  "files.deselect" to Pair("Batalkan semua", "Deselect"),
+  "files.selectAll" to Pair("Pilih semua", "Select all"),
+  "files.onPhoneTag" to Pair(" · Di perangkat ini", " · On this phone"),
+  "files.driveNoMatch" to Pair("Tidak ada file Drive yang cocok dengan \"%s\".", "No Drive files match \"%s\"."),
+  "files.driveFolderEmpty" to Pair("Folder ini belum punya PDF di Drive.", "This folder has no PDFs in Drive yet."),
+  "files.driveEmpty" to Pair("Belum ada PDF di folder Drive kamu.", "No PDFs in your Drive folder yet."),
+  "files.downloadAll" to Pair("Unduh semua", "Download all"),
+  "files.renamedBody" to Pair("Diganti nama di Drive dan di perangkat ini.", "Renamed in Drive and on this phone."),
+  "files.deleteFolderDrive" to Pair("\"%1\$s\" dan %2\$s di dalamnya masuk ke Sampah Drive selama 30 hari, dan dihapus dari perangkat ini.", "\"%1\$s\" and %2\$s inside go to Drive's Trash for 30 days, and are deleted from this phone."),
+  "files.pickHint" to Pair("Ketuk file untuk menambah atau menghapus.", "Tap files to add or remove them."),
+  "files.holdHint" to Pair("Tekan lama file untuk memilih beberapa.", "Hold a file to pick several."),
+  "files.driveLabel" to Pair("Google Drive", "Google Drive"),
+
+  // Settings
+  "settings.deleting" to Pair("Menghapus…", "Deleting…"),
+  "settings.opening" to Pair("Membuka PDF", "Opening PDFs"),
+  "settings.scanSearchableBody" to Pair("Membaca teks saat kamu menyimpan hasil pindai, supaya bisa dicari dan disalin. Berjalan di perangkat ini; menyimpan sedikit lebih lama.", "Reads the text when you save a scan, so you can search and copy it. Runs on this phone; saving takes a little longer."),
+  "settings.driveTitle" to Pair("Sinkronkan PDF dengan Google Drive", "Sync PDFs with Google Drive"),
+  "settings.driveSubtitle" to Pair("Sinkron dua arah opsional untuk PDF tersimpan", "Optional two-way sync for saved PDFs"),
+  "settings.deleteAllTitle" to Pair("Hapus semua file tersimpan?", "Delete all saved files?"),
+  "settings.deleteAllBody" to Pair("File tersimpan, Sampah lokal, dan riwayat versi akan dihapus permanen dari perangkat ini. Salinan di Google Drive dan PDF yang kamu pakai sebagai masukan tetap disimpan.", "Saved files, local Trash and version history will be permanently removed from this phone. Copies in Google Drive and the PDFs you picked as input are kept."),
+  "settings.deleteAllAction" to Pair("Hapus semua", "Delete all"),
+  "settings.driveConfirmTitle" to Pair("Sinkronkan dengan Google Drive?", "Sync with Google Drive?"),
+  "settings.driveConfirmBody" to Pair("PDF tersimpan dan nama foldernya disinkronkan dengan akun yang kamu pilih. Perubahan, termasuk penghapusan, bisa tersinkron dua arah. Sampah lokal dan riwayat versi tetap di perangkat ini.", "Saved PDFs and their folder names sync with the account you choose. Changes, including deletions, can sync both ways. Local Trash and version history stay on this phone."),
+  "settings.chooseAccount" to Pair("Pilih akun", "Choose account"),
+  "settings.driveOffTitle" to Pair("Matikan sinkronisasi Drive?", "Turn off Drive sync?"),
+  "settings.driveOffBody" to Pair("File yang ada tetap di perangkat ini dan di Google Drive.", "Existing files stay on this phone and in Google Drive."),
+  "settings.turnOff" to Pair("Matikan", "Turn off"),
+  "settings.driveStatus" to Pair("Status", "Status"),
+  "settings.driveSyncing" to Pair("Menyinkron…", "Syncing…"),
+  "settings.driveAttention" to Pair("Perlu perhatian", "Needs attention"),
+  "settings.driveSynced" to Pair("Tersinkron · %s", "Synced · %s"),
+  "settings.driveNotYet" to Pair("Belum pernah disinkron", "Not synced yet"),
+  "settings.syncNow" to Pair("Sinkron sekarang", "Sync now"),
+  "settings.changeAccount" to Pair("Ganti akun", "Change account"),
+
+  // Tools
+  "tools.discardTitle" to Pair("Buang %s?", "Discard %s?"),
+  "tools.discardBody" to Pair("%s yang kamu pilih dan setelan yang kamu ubah akan dihapus. File aslinya tidak disentuh.", "The %s you picked and the options you set will be cleared. Your files themselves aren't touched."),
+  "tools.discard" to Pair("Buang", "Discard"),
+  "tools.continue" to Pair("Lanjutkan %s", "Continue %s"),
+  "tools.stillOpen" to Pair("Masih terbuka · %s", "Still open · %s"),
+  "tools.open" to Pair("Buka", "Open"),
+  "tools.unpin" to Pair("Lepas %s", "Unpin %s"),
+  "tools.pin" to Pair("Sematkan %s ke atas", "Pin %s to the top"),
+
+  // Scanner
+  "scan.somethingWrong" to Pair("Terjadi kesalahan.", "Something went wrong."),
+  "scan.saveTitle" to Pair("Simpan hasil pindai ini?", "Save this scan?"),
+  "scan.saveTitleEdited" to Pair("Simpan perubahanmu?", "Save your changes?"),
+  "scan.saveBody" to Pair("%d halaman, belum disimpan sebagai PDF.", "%d pages, not saved as a PDF yet."),
+  "scan.saveBodyEdited" to Pair("Kamu mengubah hasil pindai ini setelah PDF-nya disimpan.", "You edited this scan after saving the PDF."),
+  "scan.updatePdf" to Pair("Perbarui PDF", "Update PDF"),
+  "scan.savePdf" to Pair("Simpan PDF", "Save PDF"),
+  "scan.keepDraft" to Pair("Simpan sebagai draf", "Keep as draft"),
+  "scan.discardChanges" to Pair("Buang perubahan", "Discard changes"),
+  "scan.discardScan" to Pair("Buang hasil pindai", "Discard scan"),
+  "scan.draftHint" to Pair("Draf tersimpan di Pindai → Pindai terbaru, bahkan setelah aplikasi ditutup.", "Drafts stay in Scan → Recent scans, even after closing the app."),
+  "scan.unsavedTitle" to Pair("Lanjutkan hasil pindai yang belum disimpan?", "Continue your unsaved scan?"),
+  "scan.continueEditing" to Pair("Lanjutkan penyuntingan", "Continue editing"),
+  "scan.startNew" to Pair("Mulai pindai baru", "Start a new scan"),
+  "scan.discardItsChanges" to Pair("Buang perubahannya", "Discard its changes"),
+  "scan.discardIt" to Pair("Buang", "Discard it"),
+  "scan.spreadImage" to Pair("Spread buku yang tertangkap", "Captured book spread"),
+  "scan.saveFail" to Pair("Tidak bisa menyimpan PDF", "Couldn’t save the PDF"),
+  "scan.captureFail" to Pair("Tidak bisa mengambil foto. Coba lagi.", "Couldn’t take photo. Try again."),
+  "scan.addPagesFail" to Pair("Tidak bisa menambah halaman. Coba lagi atau ambil ulang spread-nya.", "Couldn’t add pages. Try again or retake the spread."),
+  "scan.busy" to Pair("Mengambil foto…", "Capturing…"),
+  "scan.hintBook" to Pair("Putar ponsel ke samping dan masukkan kedua halaman", "Turn your phone sideways and fit both pages"),
+  "scan.hintWhiteboard" to Pair("Masukkan seluruh papan tulis ke dalam bingkai", "Fit the whole whiteboard in the frame"),
+  "scan.hintIdFront" to Pair("Ambil sisi depan kartu", "Capture the front of the card"),
+  "scan.hintIdBack" to Pair("Balik kartu dan ambil sisi belakangnya", "Turn the card over and capture the back"),
+  "scan.hintLine" to Pair("Sejajarkan halaman lalu ketuk tombol rana", "Line up the page and tap the shutter"),
+  "scan.steady" to Pair("Tahan sebentar", "Hold steady"),
+  "scan.capturingSteady" to Pair("Mengambil foto… tahan stabil", "Capturing… hold steady"),
+  "scan.notFound" to Pair("Dokumen tidak ditemukan. Ambil manual.", "No document found. Capture manually."),
+  "scan.looking" to Pair("Mencari dokumen", "Looking for document"),
+  "scan.close" to Pair("Tutup", "Close"),
+  "scan.retakePage" to Pair("Ambil ulang halaman", "Retake page"),
+  "scan.recentScans" to Pair("Pindai terbaru", "Recent scans"),
+  "scan.noFrontFlash" to Pair("Tidak ada lampu pada kamera depan", "No flash on the front camera"),
+  "scan.flash" to Pair("Lampu %s", "Flash %s"),
+  "scan.toBack" to Pair("Ganti ke kamera belakang", "Switch to back camera"),
+  "scan.toFront" to Pair("Ganti ke kamera depan", "Switch to front camera"),
+  "scan.auto" to Pair("Otomatis", "Auto"),
+  "scan.manual" to Pair("Manual", "Manual"),
+  "scan.allowCamera" to Pair("Izinkan akses kamera untuk memindai dokumen.", "Allow camera access to scan documents."),
+  "scan.openSettings" to Pair("Buka Setting", "Open Settings"),
+  "scan.allowCta" to Pair("Izinkan kamera", "Allow camera"),
+  "scan.frontCaptured" to Pair("Sisi depan tertangkap", "Front captured"),
+  "scan.nowBack" to Pair("Sekarang ambil sisi belakang", "Now capture the back"),
+  "scan.retake" to Pair("Ambil ulang", "Retake"),
+  "scan.single" to Pair("Tunggal", "Single"),
+  "scan.batch" to Pair("Batch", "Batch"),
+  "scan.importGallery" to Pair("Impor dari galeri", "Import from gallery"),
+  "scan.capture" to Pair("Ambil", "Capture"),
+  "scan.reviewPages" to Pair("Tinjau %d halaman", "Review %d pages"),
+  "scan.splitSpread" to Pair("Pisah spread buku", "Split book spread"),
+  "scan.rotateSpread" to Pair("Putar spread", "Rotate spread"),
+  "scan.spreadFail" to Pair("Putar ke lanskap atau ambil ulang dengan kedua halaman terlihat.", "Rotate to landscape or retake with both pages in view."),
+  "scan.dividerHint" to Pair("Geser pembatas ke tengah buku. Halaman kiri ditambahkan lebih dulu.", "Move the divider to the spine. Left page is added first."),
+  "scan.pageDivider" to Pair("Pembatas halaman", "Page divider"),
+  "scan.fitToPage" to Pair("Pas ke halaman", "Fit to page"),
+  "scan.retakeSpread" to Pair("Ambil ulang spread", "Retake spread"),
+  "scan.addPages" to Pair("Tambah %d halaman", "Add %d pages"),
+  "scan.dismissBarcode" to Pair("Tutup hasil barcode", "Dismiss barcode result"),
+  "scan.copy" to Pair("Salin", "Copy"),
+  "scan.copyBarcode" to Pair("Salin hasil barcode", "Copy barcode result"),
+  "scan.recentTitle" to Pair("Pindai terbaru", "Recent scans"),
+  "scan.recentEmpty" to Pair("Pindai yang kamu buat muncul di sini, supaya bisa kamu sunting lagi nanti.", "Scans you make appear here, so you can edit them again later."),
+  "scan.draft" to Pair("Draf", "Draft"),
+  "scan.unsavedChanges" to Pair("Perubahan belum disimpan", "Unsaved changes"),
+  "scan.saved" to Pair("Tersimpan", "Saved"),
+  "scan.openPdf" to Pair("Buka PDF", "Open PDF"),
+  "scan.deleteScan" to Pair("Hapus hasil pindai", "Delete scan"),
+  "scan.deleteTitle" to Pair("Hapus hasil pindai ini?", "Delete this scan?"),
+  "scan.deleteBody" to Pair("Foto dan suntingan dihapus. PDF yang sudah kamu simpan tetap ada di Files.", "The photos and edits are removed. A PDF you already saved stays in Files."),
+
+  // Words that follow a number
+  "word.file.one" to Pair("file", "file"),
+  "word.file.many" to Pair("file", "files"),
+  "word.folder.one" to Pair("folder", "folder"),
+  "word.folder.many" to Pair("folder", "folders"),
+  "word.page.one" to Pair("halaman", "page"),
+  "word.page.many" to Pair("halaman", "pages"),
+)
+
+/** The word for [key] in the current language. */
+fun tr(key: String): String {
+  val words = WORDS[key] ?: return key
+  return if (Lang.pref == AppLang.ID) words.first else words.second
+}
+
+/** The word for [key] in the current language, with a number in it. */
+fun tr(key: String, count: Int): String = tr(key).replace("%d", count.toString())
+
+/** The word for [key] in the current language, with text in it. */
+fun tr(key: String, text: String): String = tr(key).replace("%s", text)
+
+/** The word for [key] in the current language, with %1, %2, ... filled in. */
+fun tr(key: String, vararg args: Any): String {
+  var words = tr(key)
+  args.forEachIndexed { index, arg ->
+    val value = arg.toString()
+    val hole = index + 1
+    words = words
+      .replace("%$hole\$s", value)
+      .replace("%$hole\$d", value)
+      .replace("%$hole", value)
+  }
+  if (args.size == 1) {
+    val value = args[0].toString()
+    words = words.replace("%s", value).replace("%d", value)
+  }
+  return words
+}
+
+/** A count and its noun, in the app's language: "3 file" in Indonesian, "3 files" in English. */
+fun pluralTr(count: Int, oneKey: String, manyKey: String): String =
+  "$count ${tr(if (count == 1) oneKey else manyKey)}"

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+): the same rounded T, cut out so it reads in one colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path
+        android:pathData="M37.96,32.45 L70.04,32.45 C73.34,32.45 76,35.04 76,38.17 C76,41.34 73.45,43.73 70.13,43.73 L61.33,43.73 C60.38,43.73 59.77,44.4 59.77,45.36 L59.77,69.58 C59.77,72.89 57.45,75.53 54,75.53 C50.55,75.53 48.22,72.89 48.22,69.58 L48.22,45.36 C48.22,44.4 47.62,43.73 46.67,43.73 L37.87,43.73 C34.55,43.73 32,41.34 32,38.17 C32,35.04 34.66,32.45 37.96,32.45 Z"
+        android:fillColor="#FFFFFFFF" />
+</vector>
