@@ -209,6 +209,10 @@ header.site.menu-open .nav-toggle { background: var(--accent); border-color: var
 .btn-ghost { border-color: var(--line); background: var(--surface); color: var(--ink); }
 .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
 
+/* No fill, just the cobalt edge: the quieter of the two calls to action. */
+.btn-outline { border-color: var(--accent); background: transparent; color: var(--accent); }
+.btn-outline:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); box-shadow: none; }
+
 .btn-dark { background: var(--dock); color: #fff; }
 .btn-dark:hover { background: color-mix(in srgb, var(--dock) 85%, #000); }
 
@@ -528,9 +532,16 @@ section.tight { padding: 64px 0; }
   gap: 26px;
   margin-top: 44px;
 }
-.band-item svg { width: 26px; height: 26px; color: var(--cam); margin-bottom: 14px; }
-.band-item h3 { font-size: 1rem; margin-bottom: 7px; color: #fff; }
-.band-item p { font-size: .9rem; color: #A8BAD1; }
+.band-item {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  column-gap: 14px;
+  row-gap: 5px;
+  align-items: start;
+}
+.band-item svg { width: 24px; height: 24px; color: var(--cam); }
+.band-item h3 { font-size: 1rem; color: #fff; }
+.band-item p { grid-column: 2; font-size: .9rem; color: #A8BAD1; }
 
 /* ---------- download ---------- */
 
@@ -722,9 +733,8 @@ footer.site {
   .hero h1 { font-size: clamp(1.9rem, 8.4vw, 2.3rem); line-height: 1.1; max-width: none; }
   .hero h1 em { display: block; }
   .hero .lede { font-size: .95rem; margin-top: 12px; line-height: 1.55; }
-  .hero-actions { flex-direction: column; align-items: stretch; gap: 4px; margin-top: 20px; }
+  .hero-actions { flex-direction: column; align-items: stretch; gap: 10px; margin-top: 20px; }
   .hero-actions .btn { width: 100%; flex: none; }
-  .hero-actions .btn-ghost { background: none; border-color: transparent; min-height: 44px; color: var(--accent); font-weight: 650; }
   .hero-note { display: none; }
   .pill-row { margin-top: 14px; gap: 0; }
   .pill { border: 0; background: none; padding: 0; gap: 0; font-size: .78rem; font-weight: 500; }
