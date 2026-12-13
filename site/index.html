@@ -27,7 +27,7 @@
       <img src="assets/icon-192.png" alt="" width="30" height="30">
       <span>T-Scanner</span>
     </a>
-    <nav class="nav" aria-label="Utama">
+    <nav class="nav" id="nav" aria-label="Utama">
       <a href="#fitur" data-en="Features">Fitur</a>
       <a href="#alat" data-en="Tools">38 alat</a>
       <a href="#privasi" data-en="Privacy">Privasi</a>
@@ -38,7 +38,10 @@
       <button type="button" data-lang="id" aria-pressed="true">ID</button>
       <button type="button" data-lang="en" aria-pressed="false">EN</button>
     </div>
-    <a class="btn btn-primary btn-sm" href="#unduh" data-en="Download APK">Unduh APK</a>
+    <a class="btn btn-primary btn-sm bar-cta" href="#unduh" data-en="Download APK">Unduh APK</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
   </div>
 </header>
 
@@ -70,14 +73,6 @@
     <div class="phone-wrap">
       <div class="phone">
         <img src="assets/screens/beranda.png" alt="T-Scanner di layar Beranda: sapaan, pencarian, pintasan alat, dan dokumen terbaru" width="390" height="844" loading="eager">
-      </div>
-      <div class="float-card float-a">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2 6 0h4l1 2M0 2h16v12H0z"/><circle cx="8" cy="8" r="3.2"/></svg>
-        <span data-en="Scan">Pindai</span>
-      </div>
-      <div class="float-card float-b">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5h12V12.5M13 3.5h7M16.5 0v7M0 .5h11v15H0z"/></svg>
-        <span data-en="Merge">Gabung</span>
       </div>
     </div>
   </div>
@@ -252,19 +247,19 @@
       <div class="dl-card">
         <h3><span data-en="Universal">Universal</span></h3>
         <p data-en="Any phone. Not sure which one you have? Use this one.">Ponsel apa pun. Tidak yakin punya yang mana? Pakai yang ini.</p>
-        <span class="size">≈ 92 MB</span>
+        <span class="size">≈ 107 MB</span>
         <a class="btn btn-ghost" href="https://github.com/trexzrex/t-scanner/releases/latest/download/app-universal-release.apk" data-en="Download">Unduh</a>
       </div>
       <div class="dl-card">
         <h3><span data-en="armeabi-v7a">armeabi-v7a</span></h3>
         <p data-en="Older 32-bit ARM phones.">Ponsel ARM 32-bit yang lebih lama.</p>
-        <span class="size">≈ 29 MB</span>
+        <span class="size">≈ 35 MB</span>
         <a class="btn btn-ghost" href="https://github.com/trexzrex/t-scanner/releases/latest/download/app-armeabi-v7a-release.apk" data-en="Download">Unduh</a>
       </div>
     </div>
 
-    <p class="dl-note" data-en="The built-in PDF viewer needs Android 12 with the latest system updates; on other phones PDFs open in your own PDF app. An APK from GitHub is signed with the upload key, so it installs over the previous one. If you have a copy from Google Play, uninstall it first.">
-      Pembaca PDF bawaan butuh Android 12 dengan pembaruan sistem terbaru; di ponsel lain PDF dibuka di aplikasi PDF Anda sendiri. APK dari GitHub ditandatangani dengan kunci unggah, jadi bisa dipasang di atas versi sebelumnya. Kalau Anda punya salinan dari Google Play, hapus dulu.
+    <p class="dl-note" data-en="The built-in PDF viewer needs Android 12 with the latest system updates; on other phones PDFs open in your own PDF app. The APKs are signed with the development key, and the package name is new, so uninstall the old PDF Tools first.">
+      Pembaca PDF bawaan butuh Android 12 dengan pembaruan sistem terbaru; di ponsel lain PDF dibuka di aplikasi PDF Anda sendiri. APK-nya ditandatangani dengan kunci pengembangan dan nama paketnya baru, jadi hapus dulu aplikasi PDF Tools yang lama.
     </p>
 
     <div class="hero-actions" style="margin-top:28px">

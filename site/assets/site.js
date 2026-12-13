@@ -167,6 +167,36 @@
     }
   }
 
+  /* ---------- mobile menu ---------- */
+
+  var header = document.querySelector("header.site");
+  var toggle = document.querySelector(".nav-toggle");
+  var nav = document.getElementById("nav");
+
+  function setMenu(open) {
+    if (!header || !toggle) return;
+    header.classList.toggle("menu-open", open);
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    toggle.setAttribute("aria-label", open ? "Tutup menu" : "Menu");
+  }
+
+  if (toggle) {
+    toggle.addEventListener("click", function () {
+      setMenu(!header.classList.contains("menu-open"));
+    });
+  }
+  if (nav) {
+    nav.addEventListener("click", function (event) {
+      if (event.target.closest("a")) setMenu(false);
+    });
+  }
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") setMenu(false);
+  });
+  window.addEventListener("resize", function () {
+    if (window.innerWidth > 960) setMenu(false);
+  });
+
   /* ---------- start ---------- */
 
   var saved = read(LANG_KEY);
