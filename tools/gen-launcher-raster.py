@@ -119,7 +119,12 @@ def circle(size):
 
 
 def draw_icon(size, round_shape, tile=None):
-    """The flat icon: the tile with the mark on it, cut to its shape."""
+    """The flat icon: the tile with the mark on it, cut to its shape.
+
+    The alpha stays. Outside the shape there is nothing to show, so those
+    pixels must be see-through, or the tile reads as a black square on the
+    phones that do not mask the icon themselves.
+    """
     if tile is None:
         tile = background(size)
     tile = tile.convert("RGBA")
@@ -130,7 +135,7 @@ def draw_icon(size, round_shape, tile=None):
         shape = rounded_square(size * SCALE, int(size * SCALE * 0.22))
     out = Image.new("RGBA", tile.size, (0, 0, 0, 0))
     out.paste(tile, (0, 0), shape)
-    return out.convert("RGB").resize((size, size), Image.LANCZOS)
+    return out.resize((size, size), Image.LANCZOS)
 
 
 def save(image, path):
