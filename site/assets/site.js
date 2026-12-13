@@ -227,6 +227,10 @@
   document.addEventListener("keydown", function (event) {
     if (event.key === "Escape") setMenu(false);
   });
+  document.addEventListener("click", function (event) {
+    if (!header || !header.classList.contains("menu-open")) return;
+    if (!event.target.closest("header.site")) setMenu(false);
+  });
   window.addEventListener("resize", function () {
     if (window.innerWidth > 960) setMenu(false);
   });
