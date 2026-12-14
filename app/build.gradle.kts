@@ -14,8 +14,8 @@ android {
     applicationId = "com.tscanner"
     minSdk = 24
     targetSdk = 36
-    versionCode = 15
-    versionName = "2.5.2"
+    versionCode = 16
+    versionName = "2.6.0"
     // OpenCV ships a native lib per ABI; one keeps the APK small. `-PallAbis` (the release workflow) builds an APK per
     // ABI plus a universal one instead.
     if (!project.hasProperty("allAbis")) ndk { abiFilters += "arm64-v8a" }

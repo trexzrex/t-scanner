@@ -128,6 +128,10 @@ internal val WORDS: Map<String, Pair<String, String>> = mapOf(
   "phone.scanning" to Pair("Memindai…", "Scanning…"),
 
   // Settings
+  "read.error" to Pair("Dokumen tidak dapat dibuka. Periksa izin akses dan format file.", "Cannot open this document. Check file access and format."),
+  "read.large" to Pair("Dokumen terlalu besar untuk pratinjau.", "Document too large to preview."),
+  "read.empty" to Pair("File kosong", "Empty file"),
+  "read.blankSlide" to Pair("Tidak ada teks atau gambar pada slide ini.", "No readable text or images on this slide."),
   "settings.language" to Pair("Bahasa", "Language"),
   "settings.title" to Pair("Pengaturan", "Settings"),
   "settings.files" to Pair("File dan cadangan", "Files and backup"),

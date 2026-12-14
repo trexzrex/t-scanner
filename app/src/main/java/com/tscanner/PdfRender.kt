@@ -142,13 +142,18 @@ fun unlockPdf(path: String, password: String): String? {
   }
 }
 
+internal fun previewPageCount(path: String) = renderer(path).use { it.pageCount }
+
 /** One page as a JPEG `maxWidth` px wide, cached per file, page and width. */
 fun renderPage(path: String, index: Int, maxWidth: Int): Thumb {
   val src = File(pathOf(path))
   val out = File(cache("pdf-pages"), md5("${src.path}-${src.lastModified()}-${src.length()}-$index-$maxWidth") + ".jpg")
   if (!out.exists()) {
     val part = File(out.path + ".part") // only a finished render takes the cached name
-    renderer(path).use { r -> r.openPage(index).use { p -> BufferedOutputStream(FileOutputStream(part)).use { p.writeJpeg(maxWidth, 85, it) } } }
+    renderer(path).use { r -> r.openPage(index).use { p ->
+      val width = minOf(maxWidth, (4096L * p.width / p.height.coerceAtLeast(1)).coerceIn(1, maxWidth.toLong()).toInt())
+      BufferedOutputStream(FileOutputStream(part)).use { p.writeJpeg(width, 85, it) }
+    } }
     part.renameTo(out)
   }
   val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }

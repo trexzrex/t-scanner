@@ -1,9 +1,7 @@
 package com.tscanner
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -35,31 +33,25 @@ class MainActivity : ComponentActivity() {
     PDFBoxResourceLoader.init(applicationContext) // PdfBox's fonts and glyph lists
     preferFastestRefreshRate()
     enableEdgeToEdge()
-    registerAsPdfHandler()
     if (savedInstanceState == null) takeIncoming(intent)
     setContent { App() }
     if (savedInstanceState == null && intent.action == Intent.ACTION_MAIN) showLaunchSplash()
   }
 
-  // singleTask: a PDF opened while the app is already running arrives here instead of in a new activity.
+  // singleTask: documents also arrive while another file is open.
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
     takeIncoming(intent)
   }
 
-  /** Shows T-Scanner in "Open with" for PDFs, where the in-app viewer exists to open them. */
-  private fun registerAsPdfHandler() {
-    if (!Viewer.supported) return
-    packageManager.setComponentEnabledSetting(ComponentName(this, "com.tscanner.PdfHandler"), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
-  }
-
   private fun takeIncoming(intent: Intent) {
-    Incoming.uri = when (intent.action) {
+    val uri = when (intent.action) {
       Intent.ACTION_VIEW -> intent.data
       Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-      else -> null
+      else -> return
     }
+    Incoming.request = Incoming.Request(uri, intent.type)
   }
 
   override fun onDestroy() {

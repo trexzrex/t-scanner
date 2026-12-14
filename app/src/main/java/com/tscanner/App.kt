@@ -181,13 +181,19 @@ private fun Root() {
     Viewer.open = { path, name -> nav.viewer(path, name) }
     onDispose { Viewer.open = null }
   }
-  // A PDF opened from another app waits behind the terms screen, then opens in the viewer.
-  val incoming = Incoming.uri
+  val incoming = Incoming.request
   LaunchedEffect(incoming, agreed) {
     if (incoming == null || !agreed) return@LaunchedEffect
     // Cleared last: it's this effect's key, so clearing it first would cancel the copy half way.
-    importIncoming(incoming)?.let { nav.viewer(it.path, it.name) }
-    Incoming.uri = null
+    try {
+      val file = importIncoming(incoming) ?: fail(tr("read.error"))
+      if (Incoming.request === incoming) nav.viewer(file.path, file.name)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      android.widget.Toast.makeText(appContext, (e as? UserError)?.message ?: tr("read.error"), android.widget.Toast.LENGTH_LONG).show()
+    }
+    if (Incoming.request === incoming) Incoming.request = null
   }
   SharedTransitionLayout(Modifier.fillMaxSize().background(c.bg)) {
     val shared = this
@@ -217,16 +223,16 @@ private fun Root() {
             popExitTransition = { slideOutVertically(tween(340, easing = Emph)) { it } },
           ) { entry -> Scanner(entry.toRoute<ScanRoute>().id.ifEmpty { null }) }
           composable<ViewerRoute> { entry ->
-        entry.toRoute<ViewerRoute>().let { v ->
-          when (v.name.substringAfterLast('.', "").lowercase()) {
-            "txt", "docx", "xlsx", "pptx" -> OfficeViewScreen(v.path, v.name)
-            else -> PdfViewerScreen(v.path, v.name)
+            val v = entry.toRoute<ViewerRoute>()
+            androidx.compose.runtime.key(v.path) {
+              if (v.name.endsWith(".pdf", true) && Viewer.supported) PdfViewerScreen(v.path, v.name)
+              else OfficeViewScreen(v.path, v.name)
+            }
           }
         }
       }
-        }
-      }
       // Over the navigator, never instead of it: the app is already up behind it, so accepting just lifts this away.
+      if (agreed && incoming != null) Box(Modifier.fillMaxSize().background(c.bg), contentAlignment = Alignment.Center) { Spinner(c.accent) }
       AnimatedVisibility(!agreed, enter = fadeIn(), exit = fadeOut(tween(260)) + slideOutVertically(tween(320)) { it / 6 }) {
         BackHandler { } // back must not skip the gate
         Consent(onAccept = { Terms.accept(); agreed = true })

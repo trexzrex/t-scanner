@@ -238,6 +238,7 @@ internal fun xlsxSheetRows(sheetXml: String, sharedStrings: List<String>): List<
   val cellRe = Regex("<c(?:\\s[^>]*)?>.*?</c>|<c(?:\\s[^>]*)?/>", RegexOption.DOT_MATCHES_ALL)
   for (row in rowRe.findAll(sheetXml)) {
     val n = Regex("r=\"(\\d+)\"").find(row.value)?.groupValues?.get(1)?.toIntOrNull() ?: (rows.size + 1)
+    if (n !in 1..100000) fail(tr("read.large"))
     val cells = rows.getOrPut(n) { mutableListOf() }
     for (cell in cellRe.findAll(row.value)) {
       val c = cell.value
@@ -252,14 +253,20 @@ internal fun xlsxSheetRows(sheetXml: String, sharedStrings: List<String>): List<
           if (v == null) "" else if (type == "s") sharedStrings.getOrNull(v.trim().toIntOrNull() ?: -1).orEmpty() else xmlUnescape(v)
         }
       }
-      cells.add(Cell(if (ref != null) columnOf(ref) else cells.size, text))
+      if (ref != null && ref.length > 3) fail(tr("read.large"))
+      val col = if (ref != null) columnOf(ref) else cells.size
+      if (col !in 0..16383) fail(tr("read.large"))
+      cells.add(Cell(col, text))
     }
   }
   if (rows.isEmpty()) return emptyList()
-  val width = (rows.values.maxOf { it.maxOfOrNull { c -> c.col } ?: -1 }) + 1
+  var budget = 1000000
   return (1..rows.keys.last()).map { n ->
     val line = rows[n] ?: return@map emptyList<String>() // a missing row stays missing, like the sheet shows it
     val byCol = line.associate { it.col to it.text }
+    val width = (byCol.keys.maxOrNull() ?: -1) + 1
+    budget -= width
+    if (budget < 0) fail(tr("read.large"))
     val full = (0 until width).map { byCol[it] ?: "" }
     full.dropLastWhile { it.isEmpty() } // Excel's trailing blanks carry nothing: don't hand them on
   }

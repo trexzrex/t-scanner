@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.io.File
@@ -205,11 +206,21 @@ fun share(path: String, name: String = File(path).name) {
   ctx.startActivity(Intent.createChooser(send, null).apply { if (ctx === appContext) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
 }
 
-/** PDFs open in the app's own viewer where the phone supports it; everything else goes to the phone's app for it. */
+private val readableTypes = setOf("pdf", "txt", "docx", "xlsx", "pptx")
+
+internal fun incomingName(display: String?, providerType: String?, intentType: String?): String? {
+  val name = cleanName(display.orEmpty()).trim('.').ifEmpty { "document" }
+  if (name.substringAfterLast('.', "").lowercase() in readableTypes) return name
+  val ext = listOfNotNull(providerType, intentType).firstNotNullOfOrNull { type ->
+    readableTypes.find { MIME[it] == type.substringBefore(';').trim().lowercase() }
+  } ?: return null
+  return "$name.$ext"
+}
+
 fun openFile(path: String, name: String = File(path).name) {
   val inApp = Viewer.open
   val ext = name.substringAfterLast('.', "").lowercase()
-  val readable = (ext == "pdf" && Viewer.supported) || ext in setOf("txt", "docx", "xlsx", "pptx")
+  val readable = ext in readableTypes
   if (readable && inApp != null) return inApp(path, name)
   openExternally(path, name)
 }
@@ -223,7 +234,7 @@ fun openExternally(path: String, name: String = File(path).name) {
   }
   val ctx = hostActivity ?: appContext
   // When T-Scanner is the default PDF app, a plain "view" would come straight back here: offer every other app instead.
-  val pick = if (mimeOf(name) != "application/pdf") view
+  val pick = if (name.substringAfterLast('.', "").lowercase() !in readableTypes) view
   else Intent.createChooser(view, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(appContext, "com.tscanner.PdfHandler")))
   try {
     ctx.startActivity(pick.apply { if (ctx === appContext) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
@@ -263,9 +274,52 @@ private fun copyIn(uri: Uri, fallback: String): Picked? {
   }
 }
 
-/** A PDF another app handed to us ("Open with", Share): set by MainActivity, shown in the viewer once the app is up. */
 object Incoming {
-  var uri by androidx.compose.runtime.mutableStateOf<Uri?>(null)
+  class Request(val uri: Uri?, val type: String?)
+  var request by androidx.compose.runtime.mutableStateOf<Request?>(null)
+}
+
+// External requests can supply arbitrary URIs. Never expose our own private files via the viewer.
+suspend fun importIncoming(request: Incoming.Request): Picked? = withContext(Dispatchers.IO) {
+  val uri = request.uri ?: return@withContext null
+  val resolver = appContext.contentResolver
+  val display = when (uri.scheme) {
+    "content" -> {
+      if (uri.authority.isNullOrBlank()) return@withContext null
+      if (uri.authority?.substringAfterLast('@') == "${appContext.packageName}.files" &&
+        uri.path != "/cache/Welcome to T-Scanner.pdf") return@withContext null
+      displayName(uri)
+    }
+    "file" -> {
+      val file = File(uri.path ?: return@withContext null).canonicalFile
+      if (!file.path.startsWith("/storage/") || !file.isFile) return@withContext null
+      file.name
+    }
+    else -> return@withContext null
+  }
+  val name = incomingName(display, runCatching { resolver.getType(uri) }.getOrNull(), request.type) ?: return@withContext null
+  val ext = name.substringAfterLast('.').lowercase()
+  val out = File.createTempFile("incoming-", ".$ext", File(appContext.cacheDir, "picked").apply { mkdirs() })
+  try {
+    val max = if (ext == "pdf") 512L else if (ext == "txt") 4L else 64L
+    val input = resolver.openInputStream(uri) ?: throw java.io.IOException()
+    input.use { source -> out.outputStream().use { dest ->
+      val bytes = ByteArray(65536)
+      var total = 0L
+      while (true) {
+        ensureActive()
+        val n = source.read(bytes)
+        if (n < 0) break
+        total += n
+        if (total > max * 1024 * 1024) fail(tr("read.large"))
+        dest.write(bytes, 0, n)
+      }
+    } }
+    Picked(name, out.path, out.length())
+  } catch (e: Exception) {
+    out.delete()
+    throw e
+  }
 }
 
 suspend fun importIncoming(uri: Uri): Picked? = withContext(Dispatchers.IO) { copyIn(uri, "document.pdf") }

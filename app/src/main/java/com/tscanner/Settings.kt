@@ -67,14 +67,12 @@ fun SettingsTab() {
     Spacer(Modifier.height(12.dp))
     SettingsGroup {
       SettingRow(Setting.Language, if (Lang.pref == AppLang.ID) "Indonesia" else "English") { detail = it }
-      if (Viewer.supported) {
-        val reader = when (val holder = currentPdfReader()) {
-          DefaultPdf.Holder.Us -> "T-Scanner"
-          DefaultPdf.Holder.Nobody -> tr("settings.chooseReader")
-          is DefaultPdf.Holder.Other -> holder.label
-        }
-        SettingRow(Setting.Reader, reader, divider = true) { detail = it }
+      val reader = when (val holder = currentPdfReader()) {
+        DefaultPdf.Holder.Us -> "T-Scanner"
+        DefaultPdf.Holder.Nobody -> tr("settings.chooseReader")
+        is DefaultPdf.Holder.Other -> holder.label
       }
+      SettingRow(Setting.Reader, reader, divider = true) { detail = it }
     }
     SettingsGroup(tr("settings.files")) {
       SettingRow(Setting.Storage, storageSummary(files.size, used)) { detail = it }
