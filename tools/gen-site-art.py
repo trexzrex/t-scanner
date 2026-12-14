@@ -7,7 +7,7 @@ and the name on the same tile, so the link preview looks like the app.
 Usage: python tools/gen-site-art.py
 """
 
-import io
+from launcher_mark import launcher_mark
 import os
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -25,13 +25,6 @@ WHITE = (0xFF, 0xFF, 0xFF)
 CANVAS = 108.0
 GLOW_CENTER = (88.0, 104.0)
 GLOW_RADIUS = 130.0
-
-T_LEFT, T_RIGHT = 32.0, 76.0
-T_TOP, T_BAR = 32.45, 43.73
-T_CAP = 5.72
-STEM_LEFT, STEM_RIGHT = 48.22, 59.77
-STEM_BOTTOM = 69.78
-STEM_CAP = (STEM_RIGHT - STEM_LEFT) / 2.0
 
 SCALE = 4  # drawn big, then made smaller, so the edges stay smooth
 
@@ -60,37 +53,10 @@ def background(size):
     return image
 
 
-def mark(size):
-    """The T, drawn on a transparent tile of the same size."""
-    big = size * SCALE
-    mask = Image.new("L", (big, big), 0)
-    draw = ImageDraw.Draw(mask)
-
-    def px(value):
-        return value / CANVAS * big
-
-    left, right = px(T_LEFT), px(T_RIGHT)
-    top, bar = px(T_TOP), px(T_BAR)
-    cap = px(T_CAP)
-    draw.rectangle([left, top + cap, right, bar], fill=255)
-    draw.ellipse([left, top, left + 2 * cap, top + 2 * cap], fill=255)
-    draw.ellipse([right - 2 * cap, top, right, top + 2 * cap], fill=255)
-    sl, sr = px(STEM_LEFT), px(STEM_RIGHT)
-    sb = px(STEM_BOTTOM)
-    foot = px(STEM_CAP)
-    draw.rectangle([sl, bar, sr, sb], fill=255)
-    draw.ellipse([sl, sb - foot, sr, sb + foot], fill=255)
-
-    image = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    tint = Image.new("RGBA", (big, big), MARK + (255,))
-    image.paste(tint, (0, 0), mask)
-    return image
-
-
 def app_icon(size):
     """The square icon, with the mark on the tile."""
     tile = background(size).convert("RGBA")
-    tile.alpha_composite(mark(size))
+    tile.alpha_composite(launcher_mark(size * SCALE))
     mask = Image.new("L", (size * SCALE, size * SCALE), 0)
     ImageDraw.Draw(mask).rounded_rectangle(
         [0, 0, size * SCALE - 1, size * SCALE - 1], radius=int(size * SCALE * 0.22), fill=255
@@ -112,8 +78,7 @@ def font(size, bold=False):
 def share_card():
     """The link preview: the mark, the name, and the one line that says it all."""
     width, height = 1200, 630
-    tile = background(width).convert("RGBA")
-    tile.alpha_composite(mark(width))
+    tile = background(width // SCALE).convert("RGBA")
     out = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     out.paste(tile, (0, 0))
 

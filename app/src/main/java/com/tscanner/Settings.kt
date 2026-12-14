@@ -88,6 +88,14 @@ fun SettingsTab() {
       SettingRow(Setting.Privacy) { detail = it }
       SettingRow(Setting.About, version, divider = true) { detail = it }
     }
+    SettingsGroup(tr("settings.feedback")) {
+      ListRow(tr("settings.bug"), first = true, subtitle = tr("settings.publicIssue"), chevron = true,
+        onClick = { openUrl("https://github.com/trexzrex/t-scanner/issues/new?template=bug.md") })
+      ListRow(tr("settings.idea"), subtitle = tr("settings.publicIssue"), chevron = true,
+        onClick = { openUrl("https://github.com/trexzrex/t-scanner/issues/new?template=idea.md") })
+      ListRow(tr("settings.creator"), value = "@athaar.mp", chevron = true,
+        onClick = { openUrl("https://www.instagram.com/athaar.mp/") })
+    }
   }
 
   detail?.let { page ->

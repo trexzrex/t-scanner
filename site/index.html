@@ -6,13 +6,13 @@
 <title>T-Scanner — 38 alat PDF dan pemindai dokumen, offline di Android</title>
 <meta name="description" content="T-Scanner adalah aplikasi Android gratis dengan 38 alat PDF dan pemindai dokumen. Semua diproses di perangkat Anda: tanpa iklan, tanpa akun, tanpa internet.">
 <meta name="theme-color" content="#254FC3">
-<link rel="icon" href="assets/icon-192.png" type="image/png">
-<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="icon" href="assets/icon-192.png?v=261" type="image/png">
+<link rel="apple-touch-icon" href="assets/icon-192.png?v=261">
 <link rel="stylesheet" href="assets/styles.css">
 <meta property="og:type" content="website">
 <meta property="og:title" content="T-Scanner — 38 alat PDF dan pemindai dokumen">
 <meta property="og:description" content="Pindai, gabung, pisah, tanda tangani dan kompres PDF. Semua di perangkat Anda, tanpa iklan dan tanpa akun.">
-<meta property="og:image" content="assets/share-card.png">
+<meta property="og:image" content="https://tscanner.vercel.app/assets/share-card.png?v=261">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -24,7 +24,7 @@
 <header class="site">
   <div class="wrap bar">
     <a class="brand" href="#top">
-      <img src="assets/icon-192.png" alt="" width="30" height="30">
+      <img src="assets/icon-192.png?v=261" alt="" width="30" height="30">
       <span>T-Scanner</span>
     </a>
     <nav class="nav" id="nav" aria-label="Utama">
@@ -60,8 +60,8 @@
         <a class="btn btn-primary" href="#unduh" data-en="Download the APK">Unduh APK</a>
         <a class="btn btn-outline" href="#alat" data-en="See the 38 tools">Lihat 38 alat</a>
       </div>
-      <p class="hero-note" data-en="Version 2.6.0 · Android 7.0 or newer · arm64, 32-bit and universal builds">
-        Versi 2.6.0 · Android 7.0 atau lebih baru · build arm64, 32-bit, dan universal
+      <p class="hero-note" data-en="Version 2.6.1 · Android 7.0 or newer · arm64, 32-bit and universal builds">
+        Versi 2.6.1 · Android 7.0 atau lebih baru · build arm64, 32-bit, dan universal
       </p>
       <a class="changes-link" href="#changelog" data-en="What’s new in this version?">Apa yang baru di versi ini?</a>
       <div class="pill-row">
@@ -270,7 +270,14 @@
     <section id="changelog" aria-labelledby="changes-title">
       <h3 id="changes-title" data-en="APK release notes">Riwayat pembaruan APK</h3>
       <details open>
-        <summary><span>v2.6.0 <small data-en="Latest">Terbaru</small></span><strong data-en="Open documents from other apps">Buka dokumen dari aplikasi lain</strong></summary>
+        <summary><span>v2.6.1 <small data-en="Latest">Terbaru</small></span><strong data-en="Bug reports and suggestions">Laporan bug dan saran</strong></summary>
+        <ul>
+          <li data-en="Open Settings to report a bug, suggest a feature or visit the developer’s Instagram profile.">Buka Pengaturan untuk melaporkan bug, mengirim saran, atau melihat profil Instagram pengembang.</li>
+          <li data-en="The Android 7 app icon now matches newer versions of Android.">Ikon aplikasi di Android 7 kini sama dengan ikon di Android yang lebih baru.</li>
+        </ul>
+      </details>
+      <details>
+        <summary><span>v2.6.0</span><strong data-en="Open documents from other apps">Buka dokumen dari aplikasi lain</strong></summary>
         <ul>
           <li data-en="Choose Open with → T-Scanner to read PDF, DOCX, XLSX, PPTX and TXT files.">Pilih Buka dengan → T-Scanner untuk membaca PDF, DOCX, XLSX, PPTX, dan TXT.</li>
           <li data-en="Preview Word tables and images, named Excel sheets and PowerPoint slides offline.">Lihat tabel dan gambar Word, nama lembar Excel, serta slide PowerPoint tanpa koneksi internet.</li>
@@ -353,12 +360,13 @@
     <div class="foot">
       <div class="foot-brand">
         <a class="brand" href="#top">
-          <img src="assets/icon-192.png" alt="" width="30" height="30">
+          <img src="assets/icon-192.png?v=261" alt="" width="30" height="30">
           <span>T-Scanner</span>
         </a>
         <p data-en="38 PDF tools and a document scanner for Android. Free, private, and yours to keep.">
           38 alat PDF dan pemindai dokumen untuk Android. Gratis, privat, dan milik Anda.
         </p>
+        <p><span data-en="Developed by">Dikembangkan oleh</span> <a href="https://www.instagram.com/athaar.mp/"><strong>@athaar.mp</strong> ↗</a></p>
       </div>
       <div class="foot-links">
         <div>
@@ -380,9 +388,11 @@
           </ul>
         </div>
         <div>
-          <h4 data-en="Contact">Kontak</h4>
+          <h4 id="feedback" data-en="Feedback">Masukan</h4>
           <ul>
-            <li><a href="https://github.com/trexzrex/t-scanner/issues">GitHub Issues</a></li>
+            <li><a href="https://github.com/trexzrex/t-scanner/issues/new?template=bug.md" data-en="Report a bug">Laporkan bug</a></li>
+            <li><a href="https://github.com/trexzrex/t-scanner/issues/new?template=idea.md" data-en="Suggest a feature">Kirim saran</a></li>
+            <li><a href="https://github.com/trexzrex/t-scanner/issues" data-en="Public GitHub issues">Laporan publik di GitHub</a></li>
             <li><a href="https://trexzrex.github.io/t-scanner/" data-en="Privacy policy">Kebijakan privasi</a></li>
           </ul>
         </div>
