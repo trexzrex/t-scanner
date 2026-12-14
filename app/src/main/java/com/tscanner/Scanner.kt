@@ -14,8 +14,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,7 +29,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -231,6 +232,17 @@ fun Scanner(id: String?) {
 // ── Capture ─────────────────────────────────────────────────────────────────
 
 private val MODES = listOf("whiteboard", "book", "doc", "slide", "text", "table", "id", "card")
+
+private fun modeIcon(kind: String) = when (kind) {
+  "whiteboard" -> 0xF1724
+  "book" -> 0xF14F7
+  "slide" -> 0xF0428
+  "text" -> I.textRecognition
+  "table" -> 0xF04EB
+  "id" -> 0xF0DAB
+  "card" -> 0xF0B78
+  else -> I.fileDocumentOutline
+}
 private const val STEADY_MS = 1100L // corners must hold still this long before auto-capture fires
 private const val NOT_FOUND_MS = 6000L
 private fun moved(a: List<Float>, b: List<Float>) = a.indices.maxOf { abs(a[it] - b[it]) }
@@ -284,6 +296,15 @@ private fun Capture(
   var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
   var denied by remember { mutableStateOf(false) }
   var kind by remember { mutableStateOf(retake?.kind ?: "doc") }
+  val modes = rememberPagerState(initialPage = MODES.indexOf(kind).coerceAtLeast(0)) { MODES.size }
+  var announce by remember { mutableStateOf(false) }
+  var modeList by remember { mutableStateOf(false) }
+  LaunchedEffect(kind) {
+    if (announce) {
+      kotlinx.coroutines.delay(760)
+      announce = false
+    }
+  }
   var flash by remember { mutableStateOf("off") }
   var auto by remember { mutableStateOf(false) } // manual by default: the shutter fires only when tapped
   var corners by remember { mutableStateOf<List<Float>?>(null) }
@@ -316,7 +337,7 @@ private fun Capture(
   val detecting = kind != "whiteboard" && !book
   val camera = remember { DocCamera(context) }
   val latestPaused = remember { mutableStateOf(paused) }.apply { value = paused }
-  val latestAuto = remember { mutableStateOf(auto) }.apply { value = auto && !showCameraControls && !showZoom }
+  val latestAuto = rememberUpdatedState(auto && !modeList && !showCameraControls && !showZoom && !announce && !modes.isScrollInProgress)
   val latestDetecting = remember { mutableStateOf(detecting) }.apply { value = detecting }
   val latestRetake = remember { mutableStateOf(retake) }.apply { value = retake }
   val activeSpread = spread
@@ -499,6 +520,18 @@ private fun Capture(
     return
   }
 
+  // Keep a half-finished ID pair together until the back is taken or the front discarded.
+  val canSwitch = !busy && front == null && retake == null && !paused
+  LaunchedEffect(modes.settledPage, canSwitch) {
+    if (canSwitch && !track.busy && !modes.isScrollInProgress) {
+      val next = MODES[modes.settledPage]
+      if (kind != next) {
+        showCameraControls = false
+        announce = true
+        kind = next
+      }
+    }
+  }
   val guide = when {
     book -> tr("scan.hintBook")
     !detecting -> tr("scan.hintWhiteboard")
@@ -519,11 +552,30 @@ private fun Capture(
     else -> tr("scan.looking")
   }
 
+  if (modeList && canSwitch) AppDialog({ modeList = false }, tr("scan.allModes")) {
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+      MODES.chunked(2).forEach { pair ->
+        Row(Modifier.fillMaxWidth()) {
+          pair.forEach { m ->
+            val tint = if (kind == m) c.accent else c.ink
+            Column(Modifier.weight(1f).tap {
+              modeList = false
+              scope.launch { modes.animateScrollToPage(MODES.indexOf(m)) }
+            }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+              Icon(modeIcon(m), 28.dp, tint)
+              T(tr("scan.mode.$m"), Type.med, tint, Modifier.padding(top = 4.dp), align = TextAlign.Center)
+            }
+          }
+        }
+      }
+    }
+  }
   Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Tap(I.close, tr("scan.close")) { if (!track.busy) { if (doc.pages.isNotEmpty()) onReview() else onClose() } }
       if (retake != null) T(tr("scan.retakePage"), Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f), align = TextAlign.Center) else Spacer(Modifier.weight(1f))
-      if (retake == null && doc.pages.isEmpty()) Tap(I.history, tr("scan.recentScans")) { if (!track.busy) onRecent() }
+      if (retake == null && doc.pages.isEmpty() && front == null) Tap(I.history, tr("scan.recentScans")) { if (!track.busy) onRecent() }
+      if (doc.pages.isNotEmpty() && canSwitch) Tap(I.viewGridOutline, tr("scan.allModes")) { modeList = true }
       // Flash stays in its place whatever the lens, so nothing shifts when flipping: front lenses have no flash on most
       // phones, so there it's dimmed and off.
       val (next, glyph) = when (flash) { "off" -> "auto" to I.flashOff; "auto" -> "on" to I.flashAuto; else -> "off" to I.flash }
@@ -578,6 +630,30 @@ private fun Capture(
                   drawLine(Color.White, Offset(center.x, center.y + direction * (radius - tick)), Offset(center.x, center.y + direction * radius), 2.dp.toPx(), StrokeCap.Round)
                 }
               }
+            }
+          }
+          if (!showCameraControls && !announce && corners == null) Canvas(Modifier.fillMaxSize()) {
+            val aspect = when (kind) {
+              "id", "card" -> 1.586f
+              "slide" -> 16f / 9f
+              "book", "whiteboard" -> 4f / 3f
+              "table" -> 1.15f
+              "text" -> 0.76f
+              else -> return@Canvas
+            }
+            val w = minOf(size.width * .88f, size.height * .68f * aspect)
+            val h = w / aspect
+            val ink = Color.White.copy(alpha = .83f)
+            val arm = minOf(w, h) * .13f
+            for (x in listOf(-1f, 1f)) for (y in listOf(-1f, 1f)) {
+              val p = center + Offset(x*w/2, y*h/2)
+              drawLine(ink, p, p - Offset(x*arm, 0f), 2.dp.toPx(), StrokeCap.Round)
+              drawLine(ink, p, p - Offset(0f, y*arm), 2.dp.toPx(), StrokeCap.Round)
+            }
+            if (book) drawLine(ScanUi.accent, center - Offset(0f,h/2), center + Offset(0f,h/2), 2.dp.toPx())
+            if (kind == "table" || kind == "text") for (i in -1..1) {
+              val row = center + Offset(0f, i*h/4)
+              drawLine(ink.copy(alpha = .38f), row - Offset(w/2,0f), row + Offset(w/2,0f), 1.dp.toPx())
             }
           }
           corners?.let { cs ->
@@ -662,6 +738,16 @@ private fun Capture(
 
         val statusBg by animateColorAsState(if (steady) ScanUi.accent else ScanUi.scrim, label = "status")
         val statusFg by animateColorAsState(if (steady) ScanUi.onAccent else Color.White, label = "statusText")
+        androidx.compose.runtime.key(kind) {
+          androidx.compose.animation.AnimatedVisibility(announce && granted && !paused && !busy && !showCameraControls && !showZoom,
+            Modifier.align(Alignment.Center), enter = fadeIn(tween(130)) + scaleIn(tween(190), initialScale = .84f), exit = fadeOut(tween(170))) {
+            Column(Modifier.background(ScanUi.scrim, RoundedCornerShape(20.dp)).padding(horizontal = 24.dp, vertical = 16.dp),
+              horizontalAlignment = Alignment.CenterHorizontally) {
+              Icon(modeIcon(kind), 52.dp, Color.White)
+              T(tr("scan.mode.$kind"), Type.bold, Color.White, Modifier.padding(top = 6.dp))
+            }
+          }
+        }
         if (granted && !showCameraControls && !paused) {
           Column(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 72.dp, bottom = 10.dp)
             .background(ScanUi.scrim, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -680,7 +766,7 @@ private fun Capture(
               T(tr("scan.frontCaptured"), Type.bold, ScanUi.text)
               T(tr("scan.nowBack"), Type.small, ScanUi.dim)
             }
-            Row(Modifier.tap(shape = CircleShape) { front = null }.background(ScanUi.raised, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.tap(enabled = !busy, shape = CircleShape) { front?.let { deleteQuietly(it.src) }; front = null }.background(ScanUi.raised, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
               Icon(I.cameraRetakeOutline, 16.dp, ScanUi.text)
               Spacer(Modifier.size(5.dp))
               T(tr("scan.retake"), Type.med, ScanUi.text)
@@ -718,35 +804,45 @@ private fun Capture(
           }
         }
       }
-      Row(
-        Modifier.fillMaxWidth().height(58.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically,
-      ) {
-        MODES.forEach { m ->
-          val on = m == kind
-          val color by animateColorAsState(if (on) ScanUi.accent else ScanUi.text, label = "mode")
-          Column(Modifier.tap(enabled = !busy, scaleTo = 0.92f) { if (!track.busy) kind = m }, horizontalAlignment = Alignment.CenterHorizontally) {
-            T(tr("scan.mode.$m"), (if (on) Type.bold else Type.med).copy(fontSize = 15.5.sp), color)
-            // Active mode: a short accent underline that fades in, like CamScanner's mode bar.
-            val bar by animateFloatAsState(if (on) 1f else 0f, spring(0.5f), label = "bar")
-            Box(
-              Modifier.padding(top = 4.dp).size(26.dp, 3.dp).graphicsLayer { alpha = bar; scaleX = bar }
-                .background(ScanUi.accent, RoundedCornerShape(2.dp)),
-            )
+      BoxWithConstraints(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+        val width = minOf(120.dp, maxWidth)
+        HorizontalPager(modes, pageSize = PageSize.Fixed(width), userScrollEnabled = canSwitch,
+          contentPadding = PaddingValues(horizontal = (maxWidth - width) / 2)) { index ->
+          val m = MODES[index]
+          val on = index == modes.currentPage
+          val color by animateColorAsState(if (on) ScanUi.accent else if (front == null) ScanUi.text else ScanUi.dim, label = "mode")
+          Box(Modifier.fillMaxWidth().height(54.dp).tap(enabled = canSwitch) {
+            scope.launch { modes.animateScrollToPage(index) }
+          }, contentAlignment = Alignment.Center) {
+            if (on) Box(Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(6.dp).background(ScanUi.accent, CircleShape))
+            T(tr("scan.mode.$m"), (if (on) Type.bold else Type.med).copy(fontSize = 14.sp), color, align = TextAlign.Center)
           }
         }
       }
     }
 
     Row(Modifier.fillMaxWidth().height(110.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-      Tap(I.imageMultipleOutline, tr("scan.importGallery"), 28, onClick = importPhotos)
+      Column(Modifier.size(78.dp).tap(enabled = !busy && front == null && !modes.isScrollInProgress, label = tr("scan.importGallery"), onClick = importPhotos),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        val tint = if (front == null) ScanUi.text else ScanUi.dim
+        Icon(I.imageMultipleOutline, 26.dp, tint)
+        T(tr("scan.gallery"), Type.small, tint, Modifier.padding(top = 4.dp))
+      }
       val inner by animateColorAsState(if (steady) ScanUi.accent else Color.White, label = "shutter")
       Box(
-        Modifier.size(78.dp).tap(enabled = !busy && granted, shape = CircleShape, scaleTo = 0.9f, label = tr("scan.capture"), onClick = shoot).border(4.dp, Color.White, CircleShape),
+        Modifier.size(78.dp).tap(enabled = !busy && granted && !modes.isScrollInProgress, shape = CircleShape, scaleTo = 0.9f, label = tr("scan.capture"), onClick = shoot).border(4.dp, ScanUi.accent, CircleShape),
         contentAlignment = Alignment.Center,
       ) { if (busy) Spinner(ScanUi.accent) else Box(Modifier.size(62.dp).background(inner, CircleShape)) }
       val last = doc.pages.takeLast(3)
-      Box(Modifier.size(56.dp, 70.dp).tap(enabled = !busy && doc.pages.isNotEmpty(), label = tr("scan.reviewPages", doc.pages.size)) { if (!track.busy) onReview() }, contentAlignment = Alignment.Center) {
+      Box(Modifier.size(78.dp, 70.dp).tap(enabled = !busy && front == null && (doc.pages.isNotEmpty() || canSwitch),
+        label = if (doc.pages.isEmpty()) tr("scan.allModes") else tr("scan.reviewPages", doc.pages.size)) {
+        if (!track.busy) { if (doc.pages.isEmpty()) modeList = true else onReview() }
+      }, contentAlignment = Alignment.Center) {
+        if (doc.pages.isEmpty()) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          val tint = if (canSwitch) ScanUi.text else ScanUi.dim
+          Icon(I.viewGridOutline, 26.dp, tint)
+          T(tr("scan.modes"), Type.small, tint, Modifier.padding(top = 4.dp))
+        }
         last.forEachIndexed { i, p ->
           val img = rememberBitmap(p.shots[0].out ?: p.shots[0].src, 200)
           Box(

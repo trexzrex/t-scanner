@@ -8,6 +8,8 @@
 <meta name="theme-color" content="#254FC3">
 <link rel="icon" href="assets/icon-192.png?v=261" type="image/png">
 <link rel="apple-touch-icon" href="assets/icon-192.png?v=261">
+<link rel="preload" href="assets/fonts/poppins_bold.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="assets/fonts/poppins_regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="assets/styles.css">
 <meta property="og:type" content="website">
 <meta property="og:title" content="T-Scanner — 38 alat PDF dan pemindai dokumen">
@@ -60,9 +62,7 @@
         <a class="btn btn-primary" href="#unduh" data-en="Download the APK">Unduh APK</a>
         <a class="btn btn-outline" href="#alat" data-en="See the 38 tools">Lihat 38 alat</a>
       </div>
-      <p class="hero-note" data-en="Version 2.6.1 · Android 7.0 or newer · arm64, 32-bit and universal builds">
-        Versi 2.6.1 · Android 7.0 atau lebih baru · build arm64, 32-bit, dan universal
-      </p>
+      <p class="hero-note" data-en="Version 2.7.0 · Android 7.0 or newer">Versi 2.7.0 · Android 7.0 atau lebih baru</p>
       <a class="changes-link" href="#changelog" data-en="What’s new in this version?">Apa yang baru di versi ini?</a>
       <div class="pill-row">
         <span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-en="No ads">Tanpa iklan</span></span>
@@ -270,7 +270,15 @@
     <section id="changelog" aria-labelledby="changes-title">
       <h3 id="changes-title" data-en="APK release notes">Riwayat pembaruan APK</h3>
       <details open>
-        <summary><span>v2.6.1 <small data-en="Latest">Terbaru</small></span><strong data-en="Bug reports and suggestions">Laporan bug dan saran</strong></summary>
+        <summary><span>v2.7.0 <small data-en="Latest">Terbaru</small></span><strong data-en="Camera modes and theme transitions">Mode kamera dan transisi tema</strong></summary>
+        <ul>
+          <li data-en="Swipe or tap to switch between eight modes. The mode icon and name briefly appear over the preview.">Geser atau ketuk untuk memilih satu dari delapan mode. Ikon dan nama mode muncul sesaat di layar kamera.</li>
+          <li data-en="Use the framing guides to align cards, text, tables and open books.">Gunakan panduan bingkai untuk menyejajarkan kartu, teks, tabel, dan buku terbuka.</li>
+          <li data-en="When you change themes in Settings, the new colors spread from the sun or moon.">Saat kamu mengganti tema di Pengaturan, warna baru menyebar dari matahari atau bulan.</li>
+        </ul>
+      </details>
+      <details>
+        <summary><span>v2.6.1</span><strong data-en="Bug reports and suggestions">Laporan bug dan saran</strong></summary>
         <ul>
           <li data-en="Open Settings to report a bug, suggest a feature or visit the developer’s Instagram profile.">Buka Pengaturan untuk melaporkan bug, mengirim saran, atau melihat profil Instagram pengembang.</li>
           <li data-en="The Android 7 app icon now matches newer versions of Android.">Ikon aplikasi di Android 7 kini sama dengan ikon di Android yang lebih baru.</li>
@@ -405,8 +413,8 @@
   </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/ScrollTrigger.min.js"></script>
+<script src="assets/gsap.min.js"></script>
+<script src="assets/ScrollTrigger.min.js"></script>
 <script src="assets/icons.js"></script>
 <script src="assets/tools.js"></script>
 <script src="assets/site.js"></script>

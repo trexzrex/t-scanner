@@ -2,6 +2,11 @@
    The palette is the app's own: cobalt on paper, with the deep navy of the
    bottom bar. Nothing here is a raw colour that the app does not use. */
 
+@font-face { font-family: Poppins; src: url('fonts/poppins_regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Poppins; src: url('fonts/poppins_medium.ttf') format('truetype'); font-weight: 500; font-display: swap; }
+@font-face { font-family: Poppins; src: url('fonts/poppins_semibold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: Poppins; src: url('fonts/poppins_bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+
 :root {
   --paper: #F4F6FA;
   --surface: #FFFFFF;
@@ -55,7 +60,7 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", system-ui, sans-serif;
+  font: 16px/1.6 Poppins, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
@@ -202,6 +207,7 @@ header.site.menu-open .nav-toggle { background: var(--accent); border-color: var
   white-space: nowrap;
 }
 .btn:hover { text-decoration: none; transform: translateY(-1px); }
+.hero-actions .btn { transition-property: background, border-color, box-shadow; }
 .btn:active { transform: translateY(0); }
 
 .btn-primary { background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-s); }
@@ -586,7 +592,13 @@ section.tight { padding: 64px 0; }
   max-width: 72ch;
 }
 
-.changes-link { display: inline-block; padding: 6px 0; font-size: .9rem; font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+.changes-link { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; font-size: .9rem; font-weight: 600; color: var(--accent); }
+.changes-link::after { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) {
+  #changelog details[open] ul { animation: show-notes .3s ease-out; }
+  #changelog summary::after { transition: transform .22s ease-out; }
+  @keyframes show-notes { from { opacity: 0; transform: translateY(-6px); } }
+}
 #changelog { margin-top: 42px; padding: 0; scroll-margin-top: 100px; max-width: 920px; }
 #changelog h3 { margin-bottom: 14px; font-size: 1.4rem; letter-spacing: -.03em; }
 #changelog details { border-bottom: 1px solid var(--line); }
@@ -757,11 +769,11 @@ footer.site {
   .hero .lede { font-size: .95rem; margin-top: 12px; line-height: 1.55; }
   .hero-actions { flex-direction: column; align-items: stretch; gap: 10px; margin-top: 20px; }
   .hero-actions .btn { width: 100%; flex: none; }
-  .hero-note { display: none; }
-  .pill-row { margin-top: 14px; gap: 0; }
+  .hero-note { margin-top: 18px; font-size: .77rem; text-align: center; }
+  .changes-link { display: flex; }
+  .pill-row { margin-top: 14px; gap: 3px 16px; display: grid; grid-template-columns: repeat(2, auto); justify-content: center; }
   .pill { border: 0; background: none; padding: 0; gap: 0; font-size: .78rem; font-weight: 500; }
   .pill svg { display: none; }
-  .pill + .pill::before { content: "·"; margin: 0 7px; }
 
   .cat-controls { flex-direction: column; align-items: stretch; gap: 12px; }
   .chips {

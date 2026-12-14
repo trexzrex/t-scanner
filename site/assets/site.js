@@ -192,6 +192,14 @@
 
   /* The catalogue changes height, so the scroll triggers have to know again. */
   var refreshTimer = null;
+  // Finish a pending language/catalogue refresh before the browser starts an anchor scroll.
+  document.addEventListener('click', function (event) {
+    if (refreshTimer && event.target.closest('a[href^="#"]')) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+      window.ScrollTrigger.refresh();
+    }
+  }, true);
   function scheduleRefresh() {
     if (!window.ScrollTrigger || refreshTimer) return;
     refreshTimer = setTimeout(function () {
@@ -300,15 +308,16 @@
     tl.from(".hero .eyebrow", { y: 16, opacity: 0 })
       .from(".hero h1", { y: 24, opacity: 0 }, "-=.4")
       .from(".hero .lede", { y: 18, opacity: 0 }, "-=.45")
-      .from(".hero-actions .btn", { y: 14, opacity: 0, stagger: .08 }, "-=.4")
+      .from(".hero-actions .btn", { y: 14, opacity: 0, stagger: .08, clearProps: "transform" }, "-=.4")
       .from(".hero-note", { opacity: 0 }, "-=.4")
+      .from(".changes-link", { y: 12, opacity: 0, duration: .55 }, "-=.55")
       .from(".pill-row .pill", { y: 10, opacity: 0, stagger: .06 }, "-=.35")
       .from(".hero .phone", { y: 36, opacity: 0, scale: .96, duration: .9 }, "-=.7");
   }
 
   function scrollReveals() {
     var g = window.gsap;
-    var selector = ".section-head, .band-item, .dl-card, .shot, .number";
+    var selector = ".section-head, .band-item, .dl-card, .shot, .number, #changelog h3, #changelog details";
     g.set(selector, { opacity: 0, y: 22 });
     window.ScrollTrigger.batch(selector, {
       start: "top 88%",

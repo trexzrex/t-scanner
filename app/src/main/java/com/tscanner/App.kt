@@ -250,7 +250,7 @@ private fun MainShell() {
   val draft = Drafts.current
   val draftTool = draft?.let { toolById(it.tool) }
   val holder = rememberSaveableStateHolder()
-  Box(Modifier.fillMaxSize().background(c.bg)) {
+  ThemeReveal(nav.tab == Tab.Settings) {
     CompositionLocalProvider(LocalBottomRoom provides if (draftTool != null) 180.dp else 112.dp) {
       AnimatedContent(
         nav.tab, Modifier, label = "tab",

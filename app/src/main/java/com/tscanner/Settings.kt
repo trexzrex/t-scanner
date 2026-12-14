@@ -28,6 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -235,8 +239,16 @@ private fun LanguagePicker(close: () -> Unit) {
 
 @Composable
 private fun ThemePicker() {
+  val reveal = LocalThemeReveal.current
+  val systemDark = isSystemInDarkTheme()
+  var sun by remember { mutableStateOf(Offset.Unspecified) }
+  var moon by remember { mutableStateOf(Offset.Unspecified) }
   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface)) {
-    Image(painterResource(R.drawable.settings_panorama), null, Modifier.fillMaxWidth().aspectRatio(354f / 104f))
+    Image(painterResource(R.drawable.settings_panorama), null, Modifier.fillMaxWidth().aspectRatio(354f / 104f).onGloballyPositioned {
+      val p = it.positionInRoot()
+      sun = p + Offset(it.size.width * 264f / 1416, it.size.height * 180f / 416)
+      moon = p + Offset(it.size.width * 1176f / 1416, it.size.height * 150f / 416)
+    })
     Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp, vertical = 6.dp)) {
       listOf(ThemePref.System to "settings.theme.system", ThemePref.Light to "settings.theme.light",
         ThemePref.Dark to "settings.theme.dark").forEach { (theme, key) ->
@@ -244,7 +256,10 @@ private fun ThemePicker() {
         val shape = RoundedCornerShape(18.dp)
         Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
           .then(if (selected) Modifier.background(c.accentSoft) else Modifier)
-          .selectable(selected, role = Role.RadioButton) { ThemeState.set(theme) },
+          .selectable(selected, role = Role.RadioButton) {
+            val night = theme == ThemePref.Dark || (theme == ThemePref.System && systemDark)
+            if (!selected) reveal(theme, if (night) moon else sun, night)
+          },
           horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
           if (selected) Icon(I.check, 20.dp, c.accent, Modifier.padding(end = 5.dp))
           T(tr(key), if (selected) Type.bold else Type.med, if (selected) c.accentInk else c.sub, align = TextAlign.Center)
