@@ -287,6 +287,22 @@ object DocVision {
     Imgproc.cvtColor(img, img, Imgproc.COLOR_GRAY2RGB)
   }
 
+  // One-channel contrast recovery for faint print. Keep the original for comparison.
+  fun ocrContrast(source: Bitmap): Bitmap {
+    check(ready())
+    val gray = Mat()
+    val clahe = Imgproc.createCLAHE(2.0, Size(12.0, 12.0))
+    try {
+      Utils.bitmapToMat(source, gray)
+      Imgproc.cvtColor(gray, gray, Imgproc.COLOR_RGBA2GRAY)
+      clahe.apply(gray, gray)
+      return Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888).also { Utils.matToBitmap(gray, it) }
+    } finally {
+      gray.release()
+      clahe.collectGarbage()
+    }
+  }
+
   private fun enhanceText(img: Mat) {
     flatten(img)
     Imgproc.cvtColor(img, img, Imgproc.COLOR_RGB2Lab)

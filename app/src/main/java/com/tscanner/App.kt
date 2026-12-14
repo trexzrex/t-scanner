@@ -245,6 +245,7 @@ private fun Root() {
 
 @Composable
 private fun MainShell() {
+  ReleaseNotice()
   val nav = LocalNav.current
   BackHandler(nav.tab != Tab.Tools) { nav.tab = Tab.Tools }
   val draft = Drafts.current

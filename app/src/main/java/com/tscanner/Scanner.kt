@@ -383,6 +383,18 @@ private fun Capture(
     }
   }
 
+  suspend fun addSpread(photo: Photo, divider: Float, rotation: Int, fitPage: Boolean) {
+    val staged = mutableListOf<ScanPage>()
+    var added = false
+    try {
+      withContext(Dispatchers.IO) { splitBookPages(doc.id, photo, divider, rotation, staged, fitPage) }
+      onAdd(staged.toList())
+      added = true
+    } finally {
+      if (!added) staged.forEach { deleteQuietly(it.shots.single().src) }
+    }
+  }
+
   val shoot = {
     if (!track.busy && !latestPaused.value && spread == null) {
       val replacing = latestRetake.value
@@ -396,7 +408,19 @@ private fun Capture(
         launch { flashFx.snapTo(1f); flashFx.animateTo(0f, tween(260)) }
         try {
           val photo = camera.takePicture(spreadCapture)
-          if (spreadCapture) spread = photo
+          if (spreadCapture) {
+            if (bookSplitColumn(photo.width, photo.height, .5f) == null) spread = photo
+            else try {
+              addSpread(photo, .5f, 0, true)
+            } catch (e: CancellationException) {
+              throw e
+            } catch (_: Exception) {
+              spread = photo
+              captureError = tr("scan.addPagesFail")
+            } finally {
+              if (spread !== photo) deleteQuietly(photo.path)
+            }
+          }
           else try {
             val warning = if (!single || mode == "id") warningMessage(scanWarnings(photo.path)) else ""
             if (warning.isNotEmpty()) Toast.makeText(context, warning, Toast.LENGTH_LONG).show()
@@ -498,19 +522,14 @@ private fun Capture(
         busy = true
         captureError = ""
         scope.launch {
-          val staged = mutableListOf<ScanPage>()
-          var added = false
           try {
-            withContext(Dispatchers.IO) { splitBookPages(doc.id, activeSpread, divider, rotation, staged, fitPage) }
-            onAdd(staged.toList())
-            added = true
+            addSpread(activeSpread, divider, rotation, fitPage)
             spread = null
           } catch (e: CancellationException) {
             throw e
           } catch (_: Exception) {
             captureError = tr("scan.addPagesFail")
           } finally {
-            if (!added) staged.forEach { deleteQuietly(it.shots.single().src) }
             track.busy = false
             busy = false
           }
@@ -636,7 +655,7 @@ private fun Capture(
             val aspect = when (kind) {
               "id", "card" -> 1.586f
               "slide" -> 16f / 9f
-              "book", "whiteboard" -> 4f / 3f
+              "whiteboard" -> 4f / 3f
               "table" -> 1.15f
               "text" -> 0.76f
               else -> return@Canvas
@@ -650,7 +669,6 @@ private fun Capture(
               drawLine(ink, p, p - Offset(x*arm, 0f), 2.dp.toPx(), StrokeCap.Round)
               drawLine(ink, p, p - Offset(0f, y*arm), 2.dp.toPx(), StrokeCap.Round)
             }
-            if (book) drawLine(ScanUi.accent, center - Offset(0f,h/2), center + Offset(0f,h/2), 2.dp.toPx())
             if (kind == "table" || kind == "text") for (i in -1..1) {
               val row = center + Offset(0f, i*h/4)
               drawLine(ink.copy(alpha = .38f), row - Offset(w/2,0f), row + Offset(w/2,0f), 1.dp.toPx())
@@ -898,7 +916,7 @@ private fun BookSpreadReview(photo: Photo, busy: Boolean, error: String, onDisca
       enabled = !busy, valueRange = bookDividerRange,
       colors = SliderDefaults.colors(thumbColor = ScanUi.accent, activeTrackColor = ScanUi.accent, inactiveTrackColor = ScanUi.raised),
     )
-    // Auto-fit trims each half to the detected page, like CamScanner's book mode page fit.
+    // Keep manual fit control available when correcting a rotated spread.
     var fitPage by remember(photo.path) { mutableStateOf(true) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
       val chipColor by animateColorAsState(if (fitPage) ScanUi.accent else ScanUi.raised, label = "fit")

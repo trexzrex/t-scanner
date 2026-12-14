@@ -360,6 +360,41 @@ fun markdownToPdf(md: String): ByteArray {
 
 private const val MAX_IMAGES = 40
 
+internal data class OcrReading(val text: String, val confidence: Float) {
+  val count = realChars(text)
+  fun bestWith(retry: OcrReading): OcrReading = when {
+    retry.count == 0 -> this
+    count == 0 -> retry
+    retry.count < count * .90 -> this
+    retry.confidence > confidence + .025f -> retry
+    retry.count > count * 1.12 && retry.confidence >= confidence - .015f -> retry
+    else -> this
+  }
+}
+
+private suspend fun com.google.mlkit.vision.text.TextRecognizer.readPrint(source: Bitmap): String = withContext(Dispatchers.Default) {
+  suspend fun read(image: Bitmap) = withContext(NonCancellable) {
+    val result = process(InputImage.fromBitmap(image, 0)).await()
+    val lines = result.textBlocks.flatMap { it.lines }
+    val weight = lines.sumOf { it.text.length }.coerceAtLeast(1)
+    OcrReading(result.text, lines.sumOf { it.confidence.toDouble() * it.text.length }.toFloat() / weight)
+  }
+  val original = read(source)
+  ensureActive()
+  if (original.count >= 40 && original.confidence >= .93f) return@withContext original.text
+  val pixels = source.width.toLong() * source.height
+  val runtime = Runtime.getRuntime()
+  if (pixels > 6_500_000 || runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory() < pixels * 12) return@withContext original.text
+  try {
+    val enhanced = DocVision.ocrContrast(source)
+    try { original.bestWith(read(enhanced)).text } finally { enhanced.recycle() }
+  } catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+  } catch (_: Exception) {
+    original.text
+  }
+}
+
 /** Reads every photo with on-device OCR and joins the pages with blank lines. */
 suspend fun imagesToText(paths: List<String>): String = withContext(Dispatchers.IO) {
   if (paths.size > MAX_IMAGES) fail("Choose at most $MAX_IMAGES photos.")
@@ -369,7 +404,7 @@ suspend fun imagesToText(paths: List<String>): String = withContext(Dispatchers.
       ensureActive()
       val bmp = DocVision.load(appContext, pathOf(path), 1800)
       try {
-        withContext(NonCancellable) { recognizer.process(InputImage.fromBitmap(bmp, 0)).await().text }
+        recognizer.readPrint(bmp)
       } finally {
         bmp.recycle()
       }
@@ -402,30 +437,30 @@ fun imagesToPptx(paths: List<String>): ByteArray {
 // ── Scan exports (Review → Export) ──────────────────────────────────────────
 
 /** Every page's text: real text where the page has it, on-device OCR where it doesn't. */
-suspend fun pdfText(path: String, checkCancelled: () -> Unit = {}): String {
+suspend fun pdfText(path: String, checkCancelled: () -> Unit = {}): String = withContext(Dispatchers.IO) {
   val doc = PDDocument.load(File(pathOf(path)))
   val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
   try {
     val stripper = PDFTextStripper().apply { sortByPosition = true }
     val pages = minOf(doc.numberOfPages, 60)
-    return (0 until pages).map { i ->
+    (0 until pages).map { i ->
+      ensureActive()
       checkCancelled()
       stripper.startPage = i + 1
       stripper.endPage = i + 1
       val text = stripper.getText(doc).trim()
-      if (realChars(text) >= 50) text
+      if (realChars(text) >= 50 || (realChars(text) > 0 && !hasScanImage(doc.getPage(i).resources))) text
       else {
-        val t = renderPage(path, i, 1600)
-        try {
-          val bmp = BitmapFactory.decodeFile(t.path)
-          try {
-            withContext(NonCancellable) { recognizer.process(InputImage.fromBitmap(bmp, 0)).await().text }
-          } finally {
-            bmp.recycle()
+        val bmp = PdfRenderer(ParcelFileDescriptor.open(File(pathOf(path)), ParcelFileDescriptor.MODE_READ_ONLY)).use { renderer ->
+          renderer.openPage(i).use { page ->
+            val scale = minOf(2100f / page.width, 3000f / page.height)
+            Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also {
+              it.eraseColor(Color.WHITE)
+              page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            }
           }
-        } finally {
-          File(t.path).delete()
         }
+        try { recognizer.readPrint(bmp).ifBlank { text } } finally { bmp.recycle() }
       }
     }.filter { it.isNotBlank() }.joinToString("\n\n")
   } finally {
