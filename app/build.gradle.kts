@@ -14,8 +14,8 @@ android {
     applicationId = "com.tscanner"
     minSdk = 24
     targetSdk = 36
-    versionCode = 12
-    versionName = "2.4.0"
+    versionCode = 13
+    versionName = "2.5.0"
     // OpenCV ships a native lib per ABI; one keeps the APK small. `-PallAbis` (the release workflow) builds an APK per
     // ABI plus a universal one instead.
     if (!project.hasProperty("allAbis")) ndk { abiFilters += "arm64-v8a" }
@@ -96,6 +96,9 @@ dependencies {
   implementation("androidx.camera:camera-camera2:$camerax")
   implementation("androidx.camera:camera-lifecycle:$camerax")
   implementation("androidx.camera:camera-view:$camerax")
+  // CameraX control methods return ListenableFuture. Media3 selects Guava's empty replacement artifact at runtime,
+  // so keep the Android Guava API on the compile classpath as well.
+  implementation("com.google.guava:guava:33.3.1-android")
   implementation("org.opencv:opencv:4.12.0")
   implementation("com.google.zxing:core:3.5.3")
 

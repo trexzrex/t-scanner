@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -67,10 +68,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -83,9 +88,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 // The scanner flow: capture <-> review for one scan document. Opened fresh from Scan, or with an id to keep editing.
 // Every change is written to disk as it happens, so a scan survives the app closing; leaving asks Save / Keep / Discard.
@@ -225,6 +232,25 @@ private const val STEADY_MS = 1100L // corners must hold still this long before 
 private const val NOT_FOUND_MS = 6000L
 private fun moved(a: List<Float>, b: List<Float>) = a.indices.maxOf { abs(a[it] - b[it]) }
 
+private suspend fun scanWarnings(photo: Photo): Set<ScanWarning> {
+  return withContext(Dispatchers.Default) {
+    runCatching {
+      val bitmap = DocVision.load(appContext, photo.path, 320)
+      try {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val luminance = IntArray(pixels.size) { i ->
+          val pixel = pixels[i]
+          (77 * ((pixel shr 16) and 255) + 150 * ((pixel shr 8) and 255) + 29 * (pixel and 255)) shr 8
+        }
+        ScanQuality.warnings(luminance, bitmap.width, bitmap.height)
+      } finally {
+        bitmap.recycle()
+      }
+    }.getOrDefault(emptySet())
+  }
+}
+
 private class Tracker {
   var last: List<Float>? = null
   var shown: List<Float>? = null
@@ -253,6 +279,9 @@ private fun Capture(
   var steady by remember { mutableStateOf(false) }
   var lost by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
+  var cameraControls by remember { mutableStateOf(CameraControlState()) }
+  var showCameraControls by remember { mutableStateOf(false) }
+  var focusPoint by remember { mutableStateOf<Offset?>(null) }
   var front by remember { mutableStateOf<Shot?>(null) } // ID card: front captured, waiting for the back
   var selfie by remember { mutableStateOf(false) } // the front-facing lens instead of the back one
   var single by remember { mutableStateOf(true) } // Single: every capture goes to review; Batch keeps shooting
@@ -270,6 +299,12 @@ private fun Capture(
   val latestDetecting = remember { mutableStateOf(detecting) }.apply { value = detecting }
   val latestRetake = remember { mutableStateOf(retake) }.apply { value = retake }
   val activeSpread = spread
+  LaunchedEffect(focusPoint) {
+    if (focusPoint != null) {
+      kotlinx.coroutines.delay(1300)
+      focusPoint = null
+    }
+  }
   DisposableEffect(activeSpread) { onDispose { deleteQuietly(activeSpread?.path) } }
   BackHandler(!paused && (busy || activeSpread != null)) {
     if (!busy) { spread = null; captureError = "" }
@@ -321,6 +356,15 @@ private fun Capture(
           val photo = camera.takePicture(spreadCapture)
           if (spreadCapture) spread = photo
           else try {
+            val warnings = scanWarnings(photo)
+            val warning = when {
+              ScanWarning.BLURRY in warnings && ScanWarning.OVEREXPOSED in warnings -> tr("scan.quality.blurryAndBright")
+              ScanWarning.OVEREXPOSED in warnings -> tr("scan.quality.overexposed")
+              ScanWarning.UNDEREXPOSED in warnings -> tr("scan.quality.underexposed")
+              ScanWarning.BLURRY in warnings -> tr("scan.quality.blurry")
+              else -> ""
+            }
+            if (warning.isNotEmpty()) Toast.makeText(context, warning, Toast.LENGTH_LONG).show()
             track.captured = photo.corners
             addPhoto(photo, mode, replacing)
             // Single mode: hand the fresh page to review right away, like the shutter of a one-page scan.
@@ -371,6 +415,7 @@ private fun Capture(
 
   DisposableEffect(granted, selfie) {
     val main = ContextCompat.getMainExecutor(context)
+    camera.onControlsChanged = { state -> main.execute { cameraControls = state } }
     camera.onDetect = { c -> main.execute { if (latestDetecting.value && !latestPaused.value) onDetect(c) } }
     camera.onBarcode = { text, format -> main.execute { if (camera.barcodes) barcode = text to format } }
     corners = null // the old lens's outline doesn't belong on the new one
@@ -446,6 +491,10 @@ private fun Capture(
     book -> tr("scan.hintBook")
     !detecting -> tr("scan.hintWhiteboard")
     kind == "id" -> if (front != null) tr("scan.hintIdBack") else tr("scan.hintIdFront")
+    kind == "table" && corners == null -> tr("scan.hintTable")
+    kind == "slide" && corners == null -> tr("scan.hintSlide")
+    kind == "text" && corners == null -> tr("scan.hintText")
+    kind == "card" && corners == null -> tr("scan.hintCard")
     !auto -> tr("scan.hintLine")
     steady -> tr("scan.capturingSteady")
     lost -> tr("scan.notFound")
@@ -465,6 +514,7 @@ private fun Capture(
         Tap(if (selfie) I.flashOff else glyph, if (selfie) tr("scan.noFrontFlash") else tr("scan.flash", flash)) { if (!selfie) flash = next }
       }
       if (hasFrontLens) Tap(I.cameraFlipOutline, if (selfie) tr("scan.toBack") else tr("scan.toFront")) { if (!track.busy) selfie = !selfie }
+      Tap(I.tuneVariant, tr("scan.cameraControls")) { showCameraControls = !showCameraControls }
       if (detecting) {
         val tint by animateColorAsState(if (auto) ScanUi.accent else ScanUi.text, label = "auto")
         Row(Modifier.tap(scaleTo = 0.92f) { auto = !auto }.padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -481,6 +531,36 @@ private fun Capture(
       Box(Modifier.fillMaxSize().background(ScanUi.panel)) {
         if (granted) {
           AndroidView({ camera.preview }, Modifier.fillMaxSize(), update = { camera.showWholeFrame(book) })
+          Box(
+            Modifier.fillMaxSize()
+              .pointerInput(camera, showCameraControls, paused) {
+                detectTapGestures { point ->
+                  if (!latestPaused.value && !showCameraControls) {
+                    focusPoint = point
+                    camera.focusAt(point.x, point.y)
+                  }
+                }
+              }
+              .pointerInput(camera, showCameraControls, paused) {
+                detectTransformGestures { _, _, zoom, _ ->
+                  if (!latestPaused.value && !showCameraControls && abs(zoom - 1f) > 0.008f) camera.zoomBy(zoom)
+                }
+              },
+          ) {
+            focusPoint?.let { point ->
+              Canvas(Modifier.fillMaxSize()) {
+                val center = Offset(point.x, point.y)
+                val radius = 27.dp.toPx()
+                drawCircle(Color.White, radius, center, style = Stroke(2.dp.toPx()))
+                drawCircle(ScanUi.accent, radius, center, style = Stroke(1.dp.toPx()))
+                val tick = 7.dp.toPx()
+                for (direction in listOf(-1f, 1f)) {
+                  drawLine(Color.White, Offset(center.x + direction * (radius - tick), center.y), Offset(center.x + direction * radius, center.y), 2.dp.toPx(), StrokeCap.Round)
+                  drawLine(Color.White, Offset(center.x, center.y + direction * (radius - tick)), Offset(center.x, center.y + direction * radius), 2.dp.toPx(), StrokeCap.Round)
+                }
+              }
+            }
+          }
           corners?.let { cs ->
             Canvas(Modifier.fillMaxSize()) {
               val fw = max(size.width, size.height * 3 / 4) // the frame as shown, before the crop
@@ -492,6 +572,49 @@ private fun Capture(
               drawPath(path, ScanUi.accentSoft)
               drawPath(path, ScanUi.accent, style = Stroke(2.5.dp.toPx()))
               pts.forEach { drawCircle(Color.White, 9.dp.toPx(), it); drawCircle(ScanUi.accent, 9.dp.toPx(), it, style = Stroke(4.dp.toPx())) }
+            }
+          }
+          androidx.compose.animation.AnimatedVisibility(
+            visible = showCameraControls && !paused,
+            modifier = Modifier.align(Alignment.TopCenter),
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 4 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { -it / 4 },
+          ) {
+            Column(
+              Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
+                .fillMaxWidth().background(ScanUi.scrim, RoundedCornerShape(Radius.control))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+              T(tr("scan.cameraControls"), Type.bold, Color.White, Modifier.padding(bottom = 3.dp))
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(I.magnify, 18.dp, Color.White)
+                T(tr("scan.zoom"), Type.med, Color.White, Modifier.weight(1f).padding(start = 8.dp))
+                T(String.format(Locale.US, "%.1f×", cameraControls.zoom), Type.bold, Color.White)
+              }
+              if (cameraControls.maxZoom > cameraControls.minZoom) {
+                Slider(
+                  value = cameraControls.zoom.coerceIn(cameraControls.minZoom, cameraControls.maxZoom),
+                  onValueChange = camera::setZoomRatio,
+                  modifier = Modifier.semantics { contentDescription = tr("scan.zoom") },
+                  valueRange = cameraControls.minZoom..cameraControls.maxZoom,
+                  colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = ScanUi.accent),
+                )
+              }
+              if (cameraControls.maxExposure > cameraControls.minExposure) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Icon(I.tuneVariant, 18.dp, Color.White)
+                  T(tr("scan.exposure"), Type.med, Color.White, Modifier.weight(1f).padding(start = 8.dp))
+                  val ev = cameraControls.exposure * cameraControls.exposureStep
+                  T(String.format(Locale.US, "%+.1f EV", ev), Type.bold, Color.White)
+                }
+                Slider(
+                  value = cameraControls.exposure.toFloat().coerceIn(cameraControls.minExposure.toFloat(), cameraControls.maxExposure.toFloat()),
+                  onValueChange = { camera.setExposure(it.roundToInt()) },
+                  modifier = Modifier.semantics { contentDescription = tr("scan.exposure") },
+                  valueRange = cameraControls.minExposure.toFloat()..cameraControls.maxExposure.toFloat(),
+                  colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = ScanUi.accent),
+                )
+              }
             }
           }
         } else {
@@ -567,7 +690,7 @@ private fun Capture(
           val on = m == kind
           val color by animateColorAsState(if (on) ScanUi.accent else ScanUi.text, label = "mode")
           Column(Modifier.tap(enabled = !busy, scaleTo = 0.92f) { if (!track.busy) kind = m }, horizontalAlignment = Alignment.CenterHorizontally) {
-            T(KIND_LABEL.getValue(m), (if (on) Type.bold else Type.med).copy(fontSize = 15.5.sp), color)
+            T(tr("scan.mode.$m"), (if (on) Type.bold else Type.med).copy(fontSize = 15.5.sp), color)
             // Active mode: a short accent underline that fades in, like CamScanner's mode bar.
             val bar by animateFloatAsState(if (on) 1f else 0f, spring(0.5f), label = "bar")
             Box(

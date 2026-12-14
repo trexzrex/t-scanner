@@ -12,12 +12,17 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
 import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.Camera
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ZoomState
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
+import androidx.lifecycle.LiveData
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Observer
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.NotFoundException
@@ -34,6 +39,16 @@ import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal data class CameraControlState(
+  val zoom: Float = 1f,
+  val minZoom: Float = 1f,
+  val maxZoom: Float = 1f,
+  val exposure: Int = 0,
+  val minExposure: Int = 0,
+  val maxExposure: Int = 0,
+  val exposureStep: Float = 1f,
+)
+
 // The live 3:4 camera: preview, page edges and barcodes on the analysis stream, and full-resolution capture.
 // Results arrive on the analysis thread; the screen posts them to its own state.
 class DocCamera(context: Context) {
@@ -44,7 +59,12 @@ class DocCamera(context: Context) {
   private val worker = Executors.newSingleThreadExecutor()
   private var provider: ProcessCameraProvider? = null
   private var capture: ImageCapture? = null
+  private var boundCamera: Camera? = null
   private var cases = emptyArray<UseCase>()
+  private var observedZoom: LiveData<ZoomState>? = null
+  private var zoomObserver: Observer<ZoomState>? = null
+  private var controls = CameraControlState()
+  internal var onControlsChanged: (CameraControlState) -> Unit = {}
   private var bookRotation: Int? = null
   private val orientation = object : OrientationEventListener(context) {
     override fun onOrientationChanged(degrees: Int) {
@@ -87,19 +107,74 @@ class DocCamera(context: Context) {
     val captureCase = ImageCapture.Builder().setResolutionSelector(ratio).setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setFlashMode(flashMode()).build()
     val analysis = ImageAnalysis.Builder().setResolutionSelector(ratio).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
       .also { it.setAnalyzer(worker, ::analyze) }
+    zoomObserver?.let { observer -> observedZoom?.removeObserver(observer) }
+    zoomObserver = null
+    observedZoom = null
     provider?.unbind(*cases)
     capture = null
-    p.bindToLifecycle(owner, if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, UseCaseGroup.Builder().addUseCase(previewCase).addUseCase(captureCase).addUseCase(analysis).build())
+    val bound = p.bindToLifecycle(owner, if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, UseCaseGroup.Builder().addUseCase(previewCase).addUseCase(captureCase).addUseCase(analysis).build())
     provider = p
+    boundCamera = bound
     cases = arrayOf(previewCase, captureCase, analysis)
     capture = captureCase
+    val exposure = bound.cameraInfo.exposureState
+    val exposureRange = exposure.exposureCompensationRange
+    controls = CameraControlState(
+      zoom = 1f,
+      minZoom = 1f,
+      maxZoom = 1f,
+      exposure = exposure.exposureCompensationIndex,
+      minExposure = exposureRange.lower,
+      maxExposure = exposureRange.upper,
+      exposureStep = exposure.exposureCompensationStep.toFloat().takeIf { it > 0f } ?: 1f,
+    )
+    onControlsChanged(controls)
+    val zoom = bound.cameraInfo.zoomState
+    zoom.value?.let(::updateZoom)
+    val observer = Observer<ZoomState> { updateZoom(it) }
+    observedZoom = zoom
+    zoomObserver = observer
+    zoom.observe(owner, observer)
+  }
+
+  private fun updateZoom(zoom: ZoomState) {
+    controls = controls.copy(zoom = zoom.zoomRatio, minZoom = zoom.minZoomRatio, maxZoom = zoom.maxZoomRatio)
+    onControlsChanged(controls)
+  }
+
+  internal fun focusAt(x: Float, y: Float) {
+    if (preview.width <= 0 || preview.height <= 0) return
+    val point = preview.meteringPointFactory.createPoint(x.coerceIn(0f, preview.width.toFloat()), y.coerceIn(0f, preview.height.toFloat()))
+    runCatching { boundCamera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build()) }
+  }
+
+  internal fun setZoomRatio(ratio: Float) {
+    val state = boundCamera?.cameraInfo?.zoomState?.value ?: return
+    boundCamera?.cameraControl?.setZoomRatio(ratio.coerceIn(state.minZoomRatio, state.maxZoomRatio))
+  }
+
+  internal fun zoomBy(scale: Float) {
+    val state = boundCamera?.cameraInfo?.zoomState?.value ?: return
+    setZoomRatio((state.zoomRatio * scale).coerceIn(state.minZoomRatio, state.maxZoomRatio))
+  }
+
+  internal fun setExposure(index: Int) {
+    val camera = boundCamera ?: return
+    if (index !in controls.minExposure..controls.maxExposure) return
+    camera.cameraControl.setExposureCompensationIndex(index)
+    controls = controls.copy(exposure = index)
+    onControlsChanged(controls)
   }
 
   fun release() {
     orientation.disable()
+    zoomObserver?.let { observer -> observedZoom?.removeObserver(observer) }
+    zoomObserver = null
+    observedZoom = null
     provider?.unbind(*cases)
     provider = null
     capture = null
+    boundCamera = null
     worker.shutdown()
   }
 

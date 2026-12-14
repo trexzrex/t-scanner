@@ -22,6 +22,10 @@ import androidx.compose.ui.graphics.toArgb
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+internal const val LAUNCH_SPLASH_DURATION_MS = 1_600L
+internal const val LAUNCH_SPLASH_WIPE_START_MS = 1_150
+internal const val LAUNCH_SPLASH_WIPE_DURATION_MS = 450
+
 internal fun splashEdge(bottomRight: Float, margin: Float, progress: Float): Float =
   (bottomRight + margin) * (1f - progress) - margin * progress
 
@@ -53,8 +57,8 @@ private class LaunchSplash(context: Context) : View(context) {
   private var baseline = 0f
   private var elapsed = 0
   private var started = false
-  private val animator = ValueAnimator.ofInt(0, 900).apply {
-    duration = 900
+  private val animator = ValueAnimator.ofInt(0, LAUNCH_SPLASH_DURATION_MS.toInt()).apply {
+    duration = LAUNCH_SPLASH_DURATION_MS
     interpolator = LinearInterpolator()
     addUpdateListener {
       elapsed = it.animatedValue as Int
@@ -102,14 +106,14 @@ private class LaunchSplash(context: Context) : View(context) {
       post { if (isAttachedToWindow) animator.start() }
     }
 
-    val wiping = elapsed >= 600
+    val wiping = elapsed >= LAUNCH_SPLASH_WIPE_START_MS
     val w = width.toFloat()
     val h = height.toFloat()
     val rise = 0.85f * w
     var edge = 0f
     canvas.save()
     if (wiping) {
-      val progress = (elapsed - 600) / 300f
+      val progress = (elapsed - LAUNCH_SPLASH_WIPE_START_MS) / LAUNCH_SPLASH_WIPE_DURATION_MS.toFloat()
       val margin = halfBand / 0.762f
       edge = splashEdge(h + rise, margin, progress)
       cover.rewind()

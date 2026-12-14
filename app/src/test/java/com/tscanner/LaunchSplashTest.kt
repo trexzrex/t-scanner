@@ -1,9 +1,16 @@
 package com.tscanner
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LaunchSplashTest {
+  @Test fun splashHoldsTheBrandBeforeTheFinalWipe() {
+    assertEquals(1_600L, LAUNCH_SPLASH_DURATION_MS)
+    assertTrue(LAUNCH_SPLASH_WIPE_START_MS >= 900)
+    assertEquals(LAUNCH_SPLASH_DURATION_MS, (LAUNCH_SPLASH_WIPE_START_MS + LAUNCH_SPLASH_WIPE_DURATION_MS).toLong())
+  }
+
   @Test fun wipeOpensBottomRightFirstAndTopLeftLast() {
     for ((width, height) in listOf(300f to 650f, 1080f to 2400f, 1500f to 1050f)) {
       val rise = 0.85f * width
