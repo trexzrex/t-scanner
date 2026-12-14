@@ -323,7 +323,7 @@ internal val WORDS: Map<String, Pair<String, String>> = mapOf(
   "scan.hintWhiteboard" to Pair("Masukkan seluruh papan tulis ke dalam bingkai", "Fit the whole whiteboard in the frame"),
   "scan.hintIdFront" to Pair("Ambil sisi depan kartu", "Capture the front of the card"),
   "scan.hintIdBack" to Pair("Balik kartu dan ambil sisi belakangnya", "Turn the card over and capture the back"),
-  "scan.hintLine" to Pair("Sejajarkan halaman lalu ketuk tombol rana", "Line up the page and tap the shutter"),
+  "scan.hintDoc" to Pair("Pastikan keempat sudut dokumen terlihat", "Keep all four document corners in view"),
   "scan.steady" to Pair("Tahan sebentar", "Hold steady"),
   "scan.capturingSteady" to Pair("Mengambil foto… tahan stabil", "Capturing… hold steady"),
   "scan.notFound" to Pair("Dokumen tidak ditemukan. Ambil manual.", "No document found. Capture manually."),

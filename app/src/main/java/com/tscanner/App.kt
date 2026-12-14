@@ -62,11 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -249,11 +244,10 @@ private fun MainShell() {
   val draft = Drafts.current
   val draftTool = draft?.let { toolById(it.tool) }
   val holder = rememberSaveableStateHolder()
-  val haze = rememberHazeState() // the tabs are what the bar blurs as they scroll under it
   Box(Modifier.fillMaxSize().background(c.bg)) {
     CompositionLocalProvider(LocalBottomRoom provides if (draftTool != null) 180.dp else 112.dp) {
       AnimatedContent(
-        nav.tab, Modifier.hazeSource(haze), label = "tab",
+        nav.tab, Modifier, label = "tab",
         // Slides the way the tab bar reads: a tab to the right comes in from the right and pushes this one left.
         transitionSpec = {
           val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
@@ -279,7 +273,7 @@ private fun MainShell() {
       ) {
         if (draft != null && draftTool != null) ResumeBar(draftTool, draft.files.size)
       }
-      NavPill(haze)
+      NavPill()
     }
   }
 }
@@ -313,7 +307,7 @@ private fun ResumeBar(tool: Tool, files: Int) {
 // The bottom bar: five slots on a dark pill — Beranda, Tools, Kamera, File, Setting. The camera sits in the middle as a
 // bigger round button that lifts above the bar; the open tab sits on a light capsule.
 @Composable
-private fun NavPill(haze: HazeState) {
+private fun NavPill() {
   val nav = LocalNav.current
   val slots = listOf<Pair<Tab?, Int>>(
     Tab.Home to I.homeOutline,
@@ -323,56 +317,42 @@ private fun NavPill(haze: HazeState) {
     Tab.Settings to I.cogOutline,
   )
   val labels = listOf(tr("nav.home"), tr("nav.tools"), tr("nav.camera"), tr("nav.files"), tr("nav.settings"))
-  val pill = CircleShape
-  val glass = c.panel
-  val glassAlpha = if (c.dark) 0.72f else 0.94f
-  val onActive = c.onPanel
-  // A light rim catching the edge of the glass, brighter at the top-left.
-  val rim = androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.05f), Color.White.copy(alpha = 0.12f)))
   BoxWithConstraints(
-    Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(78.dp)
-      .clip(pill)
-      .hazeEffect(haze) {
-        blurRadius = 24.dp
-        backgroundColor = glass
-        tints = listOf(HazeTint(glass.copy(alpha = glassAlpha)))
-        noiseFactor = 0.12f
-      }
-      .background(glass.copy(alpha = glassAlpha))
-      .border(1.dp, rim, pill).padding(6.dp),
+    Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(78.dp),
   ) {
-    val slot = maxWidth / slots.size
-    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(62.dp).background(Brand.ink, RoundedCornerShape(30.dp)))
+    val slot = (maxWidth - 8.dp) / slots.size
+    Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
       slots.forEachIndexed { i, (tab, glyph) ->
         val on = tab != null && nav.tab == tab
         val tint by androidx.compose.animation.animateColorAsState(
-          if (on) c.ink else c.onPanel.copy(alpha = 0.92f), tween(220), label = "tint",
+          if (on) Brand.ink else Color.White, tween(220), label = "tint",
         )
         if (tab == null) {
           // The camera: a bigger round button that lifts out of the bar.
           Box(
-            Modifier.width(slot).fillMaxSize().tap(shape = CircleShape, scaleTo = 0.9f, label = labels[i]) { nav.scan() },
+            Modifier.width(slot).align(Alignment.Top).height(minOf(slot, 64.dp)).tap(shape = CircleShape, scaleTo = 0.9f, label = labels[i]) { nav.scan() },
             contentAlignment = Alignment.Center,
           ) {
             Box(
-              Modifier.size(60.dp).shadow(10.dp, CircleShape, ambientColor = Color(0x401C2839), spotColor = Color(0x591C2839))
+              Modifier.size(64.dp).shadow(10.dp, CircleShape, ambientColor = Color(0x401C2839), spotColor = Color(0x591C2839))
                 .background(Brand.camera, CircleShape),
               contentAlignment = Alignment.Center,
-            ) { Icon(glyph, 26.dp, Brand.ink, label = labels[i]) }
+            ) { Icon(glyph, 24.dp, Brand.ink, label = labels[i]) }
           }
         } else {
           Box(
-            Modifier.width(slot).fillMaxSize().tap(shape = CircleShape, scaleTo = 0.9f, label = labels[i]) { nav.show(tab) },
+            Modifier.width(slot).offset(y = 8.dp).height(50.dp).tap(shape = CircleShape, scaleTo = 0.9f, label = labels[i]) { nav.show(tab) },
             contentAlignment = Alignment.Center,
           ) {
             Column(
-              Modifier.width(64.dp).clip(RoundedCornerShape(22.dp))
-                .background(if (on) c.accentSoft else Color.Transparent)
-                .padding(vertical = 5.dp),
+              Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp))
+                .background(if (on) Color(0xFFDDE8FF) else Color.Transparent)
+                .padding(top = 8.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-              Icon(glyph, 20.dp, tint, label = labels[i])
-              T(labels[i], Type.num.copy(fontSize = 11.sp), tint, Modifier.padding(top = 2.dp), maxLines = 1)
+              Icon(glyph, 18.dp, tint, label = labels[i])
+              T(labels[i], Type.tabLabel, tint, Modifier.padding(top = 3.dp), maxLines = 1)
             }
           }
         }

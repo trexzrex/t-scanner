@@ -108,14 +108,20 @@ fun Review(
   onSave: suspend () -> Unit,
   onAddMore: () -> Unit,
   onRetake: (ScanPage) -> Unit,
+  initialPageId: String? = null,
 ) {
   val scope = rememberCoroutineScope()
   val nav = LocalNav.current
   val pages = doc.pages
   val count = androidx.compose.runtime.rememberUpdatedState(pages.size)
-  val pager = rememberPagerState { count.value }
+  val pager = rememberPagerState(initialPage = pages.indexOfFirst { it.id == initialPageId }.coerceAtLeast(0)) { count.value }
   val index = pager.currentPage.coerceIn(0, max(0, pages.size - 1))
   val current = pages.getOrNull(index) ?: return
+  val sources = current.shots.map { it.src }
+  var warnings by remember(sources) { mutableStateOf(emptySet<ScanWarning>()) }
+  LaunchedEffect(sources) {
+    warnings = sources.flatMap { scanWarnings(it) }.toSet()
+  }
   var selected by remember { mutableStateOf<List<String>>(emptyList()) }
   var sheet by remember { mutableStateOf("") } // filters | adjust | resize
   var modal by remember { mutableStateOf("") } // crop | cleanup | markup | reorder | delete | rename | reset
@@ -173,6 +179,13 @@ fun Review(
       }
     }
 
+    if (warnings.isNotEmpty() && !selecting && sheet.isEmpty()) {
+      Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).background(Color(0xFFFFEDC2), RoundedCornerShape(12.dp))
+        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(warningMessage(warnings), Type.small, Brand.ink, Modifier.weight(1f))
+        T(tr("scan.retakePage"), Type.label, Brand.accent, Modifier.tap(enabled = !saving) { onRetake(current) }.padding(10.dp))
+      }
+    }
     Box(Modifier.weight(1f).fillMaxWidth()) {
       HorizontalPager(pager, Modifier.fillMaxSize(), key = { pages.getOrNull(it)?.id ?: it }) { i ->
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

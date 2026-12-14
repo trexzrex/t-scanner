@@ -149,6 +149,7 @@ fun Scanner(id: String?) {
     }
   }
 
+  var reviewPage by remember { mutableStateOf<String?>(null) }
   val back = { if (!left.value) { left.value = true; nav.back() } }
   val leave = { if (doc.isDirty() && (doc.pages.isNotEmpty() || doc.saved != null)) asking = true else back() }
   BackHandler(!asking && !recentOpen && draft == null) {
@@ -175,6 +176,7 @@ fun Scanner(id: String?) {
         Capture(
           doc, retake, paused = draft != null || asking || recentOpen || (!capture && doc.pages.isNotEmpty()),
           onAdd = { pages ->
+            reviewPage = pages.lastOrNull()?.id
             val page = pages.singleOrNull()
             doc = doc.copy(pages = if (page != null && doc.pages.any { it.id == page.id }) {
               doc.pages.map { if (it.id == page.id) page else it }
@@ -187,6 +189,7 @@ fun Scanner(id: String?) {
       } else {
         Review(
           doc, { fn -> doc = fn(doc) }, onClose = leave, onSave = save,
+          initialPageId = reviewPage,
           onAddMore = { retake = null; capture = true },
           onRetake = { retake = it; capture = true },
         )
@@ -232,10 +235,18 @@ private const val STEADY_MS = 1100L // corners must hold still this long before 
 private const val NOT_FOUND_MS = 6000L
 private fun moved(a: List<Float>, b: List<Float>) = a.indices.maxOf { abs(a[it] - b[it]) }
 
-private suspend fun scanWarnings(photo: Photo): Set<ScanWarning> {
+internal fun warningMessage(warnings: Set<ScanWarning>) = when {
+  ScanWarning.BLURRY in warnings && ScanWarning.OVEREXPOSED in warnings -> tr("scan.quality.blurryAndBright")
+  ScanWarning.OVEREXPOSED in warnings -> tr("scan.quality.overexposed")
+  ScanWarning.UNDEREXPOSED in warnings -> tr("scan.quality.underexposed")
+  ScanWarning.BLURRY in warnings -> tr("scan.quality.blurry")
+  else -> ""
+}
+
+internal suspend fun scanWarnings(path: String): Set<ScanWarning> {
   return withContext(Dispatchers.Default) {
     runCatching {
-      val bitmap = DocVision.load(appContext, photo.path, 320)
+      val bitmap = DocVision.load(appContext, path, 480)
       try {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
@@ -281,6 +292,16 @@ private fun Capture(
   var busy by remember { mutableStateOf(false) }
   var cameraControls by remember { mutableStateOf(CameraControlState()) }
   var showCameraControls by remember { mutableStateOf(false) }
+  var zoomGesture by remember { mutableStateOf(0) }
+  var showZoom by remember { mutableStateOf(false) }
+  LaunchedEffect(zoomGesture) {
+    if (zoomGesture > 0) {
+      showZoom = true
+      kotlinx.coroutines.delay(1400)
+      showZoom = false
+    }
+  }
+  BackHandler(showCameraControls && !paused) { showCameraControls = false }
   var focusPoint by remember { mutableStateOf<Offset?>(null) }
   var front by remember { mutableStateOf<Shot?>(null) } // ID card: front captured, waiting for the back
   var selfie by remember { mutableStateOf(false) } // the front-facing lens instead of the back one
@@ -295,7 +316,7 @@ private fun Capture(
   val detecting = kind != "whiteboard" && !book
   val camera = remember { DocCamera(context) }
   val latestPaused = remember { mutableStateOf(paused) }.apply { value = paused }
-  val latestAuto = remember { mutableStateOf(auto) }.apply { value = auto }
+  val latestAuto = remember { mutableStateOf(auto) }.apply { value = auto && !showCameraControls && !showZoom }
   val latestDetecting = remember { mutableStateOf(detecting) }.apply { value = detecting }
   val latestRetake = remember { mutableStateOf(retake) }.apply { value = retake }
   val activeSpread = spread
@@ -356,14 +377,7 @@ private fun Capture(
           val photo = camera.takePicture(spreadCapture)
           if (spreadCapture) spread = photo
           else try {
-            val warnings = scanWarnings(photo)
-            val warning = when {
-              ScanWarning.BLURRY in warnings && ScanWarning.OVEREXPOSED in warnings -> tr("scan.quality.blurryAndBright")
-              ScanWarning.OVEREXPOSED in warnings -> tr("scan.quality.overexposed")
-              ScanWarning.UNDEREXPOSED in warnings -> tr("scan.quality.underexposed")
-              ScanWarning.BLURRY in warnings -> tr("scan.quality.blurry")
-              else -> ""
-            }
+            val warning = if (!single || mode == "id") warningMessage(scanWarnings(photo.path)) else ""
             if (warning.isNotEmpty()) Toast.makeText(context, warning, Toast.LENGTH_LONG).show()
             track.captured = photo.corners
             addPhoto(photo, mode, replacing)
@@ -485,17 +499,20 @@ private fun Capture(
     return
   }
 
-  val status = when {
-    busy -> tr("scan.busy")
-    captureError.isNotEmpty() -> captureError
+  val guide = when {
     book -> tr("scan.hintBook")
     !detecting -> tr("scan.hintWhiteboard")
     kind == "id" -> if (front != null) tr("scan.hintIdBack") else tr("scan.hintIdFront")
-    kind == "table" && corners == null -> tr("scan.hintTable")
-    kind == "slide" && corners == null -> tr("scan.hintSlide")
-    kind == "text" && corners == null -> tr("scan.hintText")
-    kind == "card" && corners == null -> tr("scan.hintCard")
-    !auto -> tr("scan.hintLine")
+    kind == "table" -> tr("scan.hintTable")
+    kind == "slide" -> tr("scan.hintSlide")
+    kind == "text" -> tr("scan.hintText")
+    kind == "card" -> tr("scan.hintCard")
+    else -> tr("scan.hintDoc")
+  }
+  val status = when {
+    busy -> tr("scan.busy")
+    captureError.isNotEmpty() -> captureError
+    !detecting || !auto || showZoom -> ""
     steady -> tr("scan.capturingSteady")
     lost -> tr("scan.notFound")
     corners != null -> tr("scan.steady")
@@ -514,7 +531,6 @@ private fun Capture(
         Tap(if (selfie) I.flashOff else glyph, if (selfie) tr("scan.noFrontFlash") else tr("scan.flash", flash)) { if (!selfie) flash = next }
       }
       if (hasFrontLens) Tap(I.cameraFlipOutline, if (selfie) tr("scan.toBack") else tr("scan.toFront")) { if (!track.busy) selfie = !selfie }
-      Tap(I.tuneVariant, tr("scan.cameraControls")) { showCameraControls = !showCameraControls }
       if (detecting) {
         val tint by animateColorAsState(if (auto) ScanUi.accent else ScanUi.text, label = "auto")
         Row(Modifier.tap(scaleTo = 0.92f) { auto = !auto }.padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -543,7 +559,10 @@ private fun Capture(
               }
               .pointerInput(camera, showCameraControls, paused) {
                 detectTransformGestures { _, _, zoom, _ ->
-                  if (!latestPaused.value && !showCameraControls && abs(zoom - 1f) > 0.008f) camera.zoomBy(zoom)
+                  if (!latestPaused.value && !showCameraControls && abs(zoom - 1f) > 0.001f) {
+                    camera.zoomBy(zoom)
+                    zoomGesture++
+                  }
                 }
               },
           ) {
@@ -574,16 +593,25 @@ private fun Capture(
               pts.forEach { drawCircle(Color.White, 9.dp.toPx(), it); drawCircle(ScanUi.accent, 9.dp.toPx(), it, style = Stroke(4.dp.toPx())) }
             }
           }
+          if (showZoom && !showCameraControls && !paused) {
+            T(String.format(Locale.US, "%.1fx", cameraControls.zoom), Type.bold.copy(fontSize = 18.sp, lineHeight = 24.sp),
+              Color.White, Modifier.align(Alignment.Center).background(ScanUi.scrim, CircleShape).padding(horizontal = 20.dp, vertical = 10.dp))
+          }
+          Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp)
+            .background(if (showCameraControls) ScanUi.accent else ScanUi.scrim, CircleShape)) {
+            Tap(if (showCameraControls) I.close else I.tuneVariant, if (showCameraControls) tr("scan.close") else tr("scan.cameraControls"),
+              tint = if (showCameraControls) ScanUi.onAccent else Color.White) { showCameraControls = !showCameraControls }
+          }
           androidx.compose.animation.AnimatedVisibility(
             visible = showCameraControls && !paused,
-            modifier = Modifier.align(Alignment.TopCenter),
-            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 4 },
-            exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { -it / 4 },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 60.dp),
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 4 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 4 },
           ) {
             Column(
               Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
                 .fillMaxWidth().background(ScanUi.scrim, RoundedCornerShape(Radius.control))
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
               T(tr("scan.cameraControls"), Type.bold, Color.White, Modifier.padding(bottom = 3.dp))
               Row(verticalAlignment = Alignment.CenterVertically) {
@@ -634,7 +662,15 @@ private fun Capture(
 
         val statusBg by animateColorAsState(if (steady) ScanUi.accent else ScanUi.scrim, label = "status")
         val statusFg by animateColorAsState(if (steady) ScanUi.onAccent else Color.White, label = "statusText")
-        T(status, Type.med, statusFg, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).background(statusBg, CircleShape).padding(horizontal = 16.dp, vertical = 8.dp))
+        if (granted && !showCameraControls && !paused) {
+          Column(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 72.dp, bottom = 10.dp)
+            .background(ScanUi.scrim, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            T(guide, Type.med, Color.White, align = TextAlign.Center)
+            if (status.isNotEmpty()) T(status, Type.small, statusFg, Modifier.padding(top = 4.dp)
+              .background(statusBg, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp), align = TextAlign.Center)
+          }
+        }
 
         androidx.compose.animation.AnimatedVisibility(front != null, Modifier.align(Alignment.TopCenter), enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
           Row(Modifier.padding(12.dp).fillMaxWidth().background(ScanUi.scrim, RoundedCornerShape(Radius.control)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -652,7 +688,7 @@ private fun Capture(
           }
         }
 
-        if (kind == "doc" && retake == null) barcode?.let { (text, format) ->
+        if (!showCameraControls && kind == "doc" && retake == null) barcode?.let { (text, format) ->
           BarcodePreview(text, format, Modifier.align(Alignment.TopCenter)) { barcode = null }
         }
       }

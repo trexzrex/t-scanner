@@ -48,11 +48,9 @@ fun HomeScreen() {
   Screen {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)) {
       BrandMark(40.dp)
-      Column(Modifier.padding(start = 12.dp)) {
-        T("T-Scanner", Type.title.copy(fontSize = 24.sp, lineHeight = 30.sp))
-        T(greeting(), Type.small, c.sub)
-      }
+      T("T-Scanner", Type.homeBrand, modifier = Modifier.padding(start = 10.dp))
     }
+    T(greeting(), Type.homeItem)
 
     SearchField(q, { q = it }, tr("home.search"), Modifier.padding(top = 10.dp))
 
@@ -75,11 +73,14 @@ fun HomeScreen() {
       return@Screen
     }
 
-    GroupLabel(tr("home.shortcuts"), first = true)
+    T(tr("home.shortcuts"), Type.homeHeading, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
     ShortcutGrid(shortcuts) { nav.tool(it.id) }
 
     if (files.isNotEmpty()) {
-      GroupLabel(tr("home.recent"), tr("home.seeAll"), { nav.show(Tab.Files) })
+      Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(tr("home.recent"), Type.homeHeading, modifier = Modifier.weight(1f))
+        T(tr("home.seeAll"), Type.small, c.accent, Modifier.tap { nav.show(Tab.Files) }.padding(vertical = 10.dp))
+      }
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         files.take(6).forEach { f -> FileRow(f) { openFile(f.path, f.name) } }
       }
@@ -111,7 +112,7 @@ private fun ShortcutTile(t: Tool, modifier: Modifier, onClick: () -> Unit) {
       Modifier.size(46.dp).clip(RoundedCornerShape(Radius.tile)).background(c.accentSoft),
       contentAlignment = Alignment.Center,
     ) { ToolArt(t.id, 24.dp) }
-    T(toolTitle(t), Type.num.copy(fontSize = 11.sp, lineHeight = 14.sp), c.ink, Modifier.padding(top = 5.dp), maxLines = 2, align = TextAlign.Center)
+    T(toolTitle(t), Type.tabLabel, c.ink, Modifier.padding(top = 5.dp), maxLines = 2, align = TextAlign.Center)
   }
 }
 
@@ -145,8 +146,8 @@ private fun FileRow(f: Saved, onClick: () -> Unit) {
   ) {
     DocGlyph(kindOf(f.name), 34.dp)
     Column(Modifier.padding(start = 12.dp).weight(1f)) {
-      T(stem(f.name), Type.item, maxLines = 1)
-      T("${fmtSize(f.size)} · ${locationOf(f.path)}", Type.small.copy(fontSize = 11.5.sp), c.sub, maxLines = 1)
+      T(f.name, Type.homeItem, maxLines = 1)
+      T("${fmtSize(f.size)} · ${locationOf(f.path)}", Type.small, c.sub, maxLines = 1)
     }
     Icon(I.chevronRight, 18.dp, c.faint)
   }

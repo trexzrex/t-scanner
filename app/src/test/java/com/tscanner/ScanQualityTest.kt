@@ -5,6 +5,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScanQualityTest {
+  @Test fun recognizesWashedOutPageAgainstDarkBackground() {
+    fun page(ink: Int) = IntArray(10000) {
+      val x = it % 100
+      val y = it / 100
+      when {
+        x !in 12..87 || y !in 10..89 -> 50
+        x in 20..79 && y % 10 == 4 -> ink
+        else -> 253
+      }
+    }
+    assertTrue(ScanWarning.OVEREXPOSED in ScanQuality.warnings(page(238), 100, 100))
+    assertFalse(ScanWarning.OVEREXPOSED in ScanQuality.warnings(page(35), 100, 100))
+  }
+
   @Test
   fun catchesLowDetailFramesWithoutFlaggingSharpText() {
     val size = 64

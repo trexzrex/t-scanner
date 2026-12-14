@@ -24,8 +24,26 @@ internal object ScanQuality {
     val mean = sum / count
     val contrast = (sumSquares / count - mean * mean).coerceAtLeast(0.0)
     val warnings = mutableSetOf<ScanWarning>()
-    if (bright / count >= 0.94 && mean >= 248) warnings += ScanWarning.OVEREXPOSED
-    if (dark / count >= 0.94 && mean <= 7) warnings += ScanWarning.UNDEREXPOSED
+    // Ignore the desk around a centered page. Preserve white paper with distinct ink,
+    // even when most pixels clip. A blank margin alone is insufficient evidence.
+    var pale = 0
+    var shadows = 0
+    var ink = 0
+    var highlights = 0
+    var center = 0
+    for (y in height / 5 until height - height / 5) for (x in width / 5 until width - width / 5) {
+      val v = luminance[y * width + x]
+      if (v >= 246) pale++
+      if (v <= 18) shadows++
+      if (v < 200) ink++
+      if (v > 64) highlights++
+      center++
+    }
+    if ((bright / count >= 0.94 && mean >= 248 && contrast < 180) ||
+      (bright / count >= 0.30 && pale >= center * 0.75 && ink < center * 0.005 &&
+        (pale < center || bright / count >= 0.55))) warnings += ScanWarning.OVEREXPOSED
+    if ((dark / count >= 0.94 && mean <= 7) ||
+      (dark / count >= 0.30 && shadows >= center * 0.80 && highlights < center * 0.005)) warnings += ScanWarning.UNDEREXPOSED
 
     var laplacianSum = 0.0
     var laplacianSquares = 0.0

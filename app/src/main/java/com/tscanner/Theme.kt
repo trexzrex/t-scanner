@@ -93,6 +93,7 @@ val Poppins = FontFamily(
   Font(R.font.poppins_regular, FontWeight.Normal),
   Font(R.font.poppins_medium, FontWeight.Medium),
   Font(R.font.poppins_semibold, FontWeight.SemiBold),
+  Font(R.font.poppins_bold, FontWeight.Bold),
 )
 
 object Type {
@@ -101,6 +102,10 @@ object Type {
     lineHeight = (line ?: (size * 1.32f)).sp, letterSpacing = spacing.sp,
   )
   val largeTitle = s(32f, FontWeight.SemiBold, 42f, -0.5f)
+  val homeBrand = s(32f, FontWeight.Bold, 42f)
+  val homeHeading = s(25f, FontWeight.Bold, 33f)
+  val homeItem = s(14f, FontWeight.Bold, 20f)
+  val tabLabel = s(12f, FontWeight.Normal, 16f)
   val title = s(25f, FontWeight.SemiBold, 33f, -0.3f)
   val hero = s(25f, FontWeight.SemiBold, 33f, -0.4f)
   val body = s(15f, FontWeight.Normal, 22f)

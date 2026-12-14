@@ -13,6 +13,13 @@ Package and application id: `com.tscanner`.
 
 Verify with these, not a browser. Release builds are minified (R8); check behaviour in the release build.
 
+## Release workflow
+
+For each release build, bump the app version and version code and update both languages in `site/index.html`.
+After a successful build and tests, commit the release changes and push to GitHub immediately. Publish the matching
+tag with the signed arm64-v8a, armeabi-v7a and universal APKs as the latest GitHub Release. Verify the assets and
+deploy `site/` to the existing production project at https://tscanner.vercel.app in the same task.
+
 ## Where things are
 
 - `Theme.kt` — the Cobalt palette (paper, surface, ink, muted, line, accent, on-accent, dock; light and dark),
