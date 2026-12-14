@@ -7,6 +7,19 @@ import org.junit.Test
 
 /** The app speaks Indonesian or English, and the choice is remembered. */
 class LangTest {
+  @Test fun storageSummaryUsesTheCurrentLanguageAndFileCount() {
+    val previous = Lang.pref
+    try {
+      Lang.set(AppLang.ID)
+      assertEquals("2 file · 284 KB", storageSummary(2, "284 KB"))
+      Lang.set(AppLang.EN)
+      assertEquals("1 file · 284 KB", storageSummary(1, "284 KB"))
+      assertEquals("0 files · 0 B", storageSummary(0, "0 B"))
+    } finally {
+      Lang.set(previous)
+    }
+  }
+
   @Test
   fun everyKeyHasBothLanguages() {
     val keys = WORDS.keys

@@ -88,19 +88,23 @@ object DefaultPdf {
   }
 }
 
-/** Settings → Default PDF app: says who opens PDFs now, and gets T-Scanner chosen. */
 @Composable
-fun DefaultPdfRow() {
+fun currentPdfReader(): DefaultPdf.Holder {
   var holder by remember { mutableStateOf(DefaultPdf.holder()) }
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { holder = DefaultPdf.holder() } // back from the picker or settings
+  return holder
+}
+
+@Composable
+fun DefaultPdfRow() {
   var other by remember { mutableStateOf<DefaultPdf.Holder.Other?>(null) }
-  val h = holder
+  val h = currentPdfReader()
   ListRow(
-    "Default PDF app", first = true, lead = { Lead(I.filePdfBox) }, value = if (h == DefaultPdf.Holder.Us) "T-Scanner" else null,
+    tr("settings.reader"), first = true, lead = { Lead(I.filePdfBox) },
     subtitle = when (h) {
-      DefaultPdf.Holder.Us -> "PDFs you tap in any app open here."
-      DefaultPdf.Holder.Nobody -> "Make PDFs from any app open here. Tap, pick T-Scanner, then Always."
-      is DefaultPdf.Holder.Other -> "PDFs open in ${h.label} now. Tap to switch to T-Scanner."
+      DefaultPdf.Holder.Us -> tr("settings.readerUs")
+      DefaultPdf.Holder.Nobody -> tr("settings.readerChoose")
+      is DefaultPdf.Holder.Other -> tr("settings.readerOther", h.label)
     },
     onClick = when (h) {
       DefaultPdf.Holder.Us -> null
@@ -109,8 +113,8 @@ fun DefaultPdfRow() {
     },
   )
   other?.let { o ->
-    AppDialog({ other = null }, "Switch from ${o.label}", "Only you can change which app opens PDFs. In ${o.label}'s settings, tap Open by default, then Clear defaults. Come back and tap Default PDF app again.") {
-      Btn("Open ${o.label} settings", Modifier.fillMaxWidth().padding(top = 18.dp), I.openInNew) { other = null; DefaultPdf.openSettingsOf(o.pkg) }
+    AppDialog({ other = null }, tr("settings.readerSwitch", o.label), tr("settings.readerHelp", o.label)) {
+      Btn(tr("settings.readerSettings", o.label), Modifier.fillMaxWidth().padding(top = 18.dp), I.openInNew) { other = null; DefaultPdf.openSettingsOf(o.pkg) }
     }
   }
 }

@@ -1,15 +1,19 @@
 package com.tscanner
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,12 +28,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+private enum class Setting(val key: String, val icon: Int) {
+  Language("settings.language", R.drawable.settings_language),
+  Reader("settings.reader", R.drawable.settings_reader),
+  Storage("settings.storage", R.drawable.settings_storage),
+  Drive("settings.drive", R.drawable.settings_drive),
+  Privacy("settings.privacy", R.drawable.settings_privacy),
+  About("settings.about", R.drawable.settings_about),
+}
+
+internal fun storageSummary(count: Int, size: String) =
+  "${pluralTr(count, "word.file.one", "word.file.many")} · $size"
+
 @Composable
 fun SettingsTab() {
+  var detail by remember { mutableStateOf<Setting?>(null) }
   val files = remember(Store.version) { listAllFiles() }
   var clearConfirm by remember { mutableStateOf(false) }
   var wiping by remember { mutableStateOf(false) }
@@ -37,55 +59,66 @@ fun SettingsTab() {
   val scope = rememberCoroutineScope()
   val version = remember { runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull() ?: "" }
 
+  val used = remember(files) { fmtSize(files.sumOf { it.size }) }
+  val drive = Backup.state
   Screen {
-    LargeTitle(tr("settings.title"))
-
-    GroupLabel(tr("settings.language"), first = true)
-    LanguagePicker()
-
-    GroupLabel(tr("settings.appearance"))
+    T(tr("settings.title"), Type.homeBrand, modifier = Modifier.padding(top = 2.dp, bottom = 15.dp))
     ThemePicker()
-
-    GroupLabel(tr("settings.storage"))
-    Group {
-      ListRow(tr("settings.savedFiles"), first = true, lead = { Lead(I.folderOutline) }, value = files.size.toString())
-      ListRow(tr("settings.spaceUsed"), lead = { Lead(I.harddisk) }, value = fmtSize(files.sumOf { it.size }))
-      ListRow(
-        tr("settings.deleteAll"), lead = { Lead(I.trashCanOutline, true) }, danger = true, value = if (wiping) tr("settings.deleting") else null,
-        onClick = if (wiping) null else ({
-          if (files.isNotEmpty() || FileRecovery.hasStoredFiles()) clearConfirm = true
-        }),
-      )
+    Spacer(Modifier.height(12.dp))
+    SettingsGroup {
+      SettingRow(Setting.Language, if (Lang.pref == AppLang.ID) "Indonesia" else "English") { detail = it }
+      if (Viewer.supported) {
+        val reader = when (val holder = currentPdfReader()) {
+          DefaultPdf.Holder.Us -> "T-Scanner"
+          DefaultPdf.Holder.Nobody -> tr("settings.chooseReader")
+          is DefaultPdf.Holder.Other -> holder.label
+        }
+        SettingRow(Setting.Reader, reader, divider = true) { detail = it }
+      }
     }
-
-    if (Viewer.supported) {
-      GroupLabel(tr("settings.opening"))
-      Group { DefaultPdfRow() }
+    SettingsGroup(tr("settings.files")) {
+      SettingRow(Setting.Storage, storageSummary(files.size, used)) { detail = it }
+      val status = when {
+        !drive.enabled -> tr("settings.disconnected")
+        Backup.syncing -> tr("settings.driveSyncing")
+        drive.error != null -> tr("settings.driveAttention")
+        else -> tr("settings.connected")
+      }
+      SettingRow(Setting.Drive, status, divider = true) { detail = it }
     }
-
-    GroupLabel(tr("settings.scanning"))
-    Group {
-      ListRow(
-        tr("settings.scanSearchable"), first = true, lead = { Lead(I.textRecognition) },
-        subtitle = tr("settings.scanSearchableBody"),
-        onClick = { ScanPrefs.save(!ScanPrefs.searchable) },
-      ) { Toggle(ScanPrefs.searchable) { ScanPrefs.save(it) } }
+    SettingsGroup(tr("settings.app")) {
+      SettingRow(Setting.Privacy) { detail = it }
+      SettingRow(Setting.About, version, divider = true) { detail = it }
     }
+  }
 
-    GroupLabel(tr("settings.drive"))
-    DriveBackup()
-
-    GroupLabel(tr("settings.privacy"))
-    Group {
-      ListRow(tr("settings.onPhone"), first = true, lead = { Lead(I.cellphoneLock) }, subtitle = tr("settings.onPhoneBody"))
-      ListRow(tr("settings.offline"), lead = { Lead(I.airplane) }, subtitle = tr("settings.offlineBody"))
-    }
-
-    GroupLabel(tr("settings.about"))
-    Group {
-      ListRow(tr("settings.version"), first = true, lead = { Lead(I.informationOutline) }, value = version)
-      ListRow(tr("settings.engine"), lead = { Lead(I.codeTags) }, value = "PdfBox")
-      ListRow(tr("settings.terms"), lead = { Lead(I.shieldCheckOutline) }, chevron = true, onClick = { terms = true })
+  detail?.let { page ->
+    AppDialog({ detail = null }, tr(page.key)) {
+      Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+        when (page) {
+          Setting.Language -> LanguagePicker { detail = null }
+          Setting.Reader -> DefaultPdfRow()
+          Setting.Drive -> DriveBackup()
+          Setting.Storage -> {
+            ListRow(tr("settings.savedFiles"), first = true, value = files.size.toString())
+            ListRow(tr("settings.spaceUsed"), value = used)
+            ListRow(tr("settings.deleteAll"), lead = { Lead(I.trashCanOutline, true) }, danger = true,
+              value = if (wiping) tr("settings.deleting") else null,
+              onClick = if (wiping) null else ({
+                if (files.isNotEmpty() || FileRecovery.hasStoredFiles()) clearConfirm = true
+              }))
+          }
+          Setting.Privacy -> {
+            ListRow(tr("settings.onPhone"), first = true, subtitle = tr("settings.onPhoneBody"))
+            ListRow(tr("settings.offline"), subtitle = tr("settings.offlineBody"))
+          }
+          Setting.About -> {
+            ListRow(tr("settings.version"), first = true, value = version)
+            ListRow(tr("settings.engine"), value = "PdfBox")
+            ListRow(tr("settings.terms"), chevron = true, onClick = { terms = true })
+          }
+        }
+      }
     }
   }
 
@@ -179,44 +212,58 @@ fun Lead(glyph: Int, danger: Boolean = false) {
 }
 
 @Composable
-private fun LanguagePicker() {
-  Segmented(
-    listOf(AppLang.ID to "Bahasa Indonesia", AppLang.EN to "English"),
-    Lang.pref,
-  ) { Lang.set(it) }
-}
-
-@Composable
-private fun ThemePicker() {
-  Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    listOf(
-      ThemePref.System to tr("settings.theme.system"),
-      ThemePref.Light to tr("settings.theme.light"),
-      ThemePref.Dark to tr("settings.theme.dark"),
-    ).forEach { (p, label) ->
-      val on = ThemeState.pref == p
-      val border by animateColorAsState(if (on) c.accent else c.lineStrong, tween(220), label = "theme")
-      val width by animateDpAsState(if (on) 2.5.dp else 1.dp, tween(220), label = "themeW")
-      val shape = RoundedCornerShape(Radius.control)
-      Column(Modifier.weight(1f).tap(scaleTo = 0.95f, label = label) { ThemeState.set(p) }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().height(88.dp).clip(shape).border(width, border, shape)) {
-          if (p == ThemePref.System) {
-            Mini(LightPalette, Modifier.weight(1f))
-            Mini(DarkPalette, Modifier.weight(1f))
-          } else Mini(if (p == ThemePref.Light) LightPalette else DarkPalette, Modifier.weight(1f))
-        }
-        T(label, if (on) Type.bold.copy(fontSize = Type.small.fontSize) else Type.small, if (on) c.ink else c.sub, Modifier.padding(top = 8.dp))
+private fun LanguagePicker(close: () -> Unit) {
+  Column(Modifier.selectableGroup()) {
+    for ((lang, label) in listOf(AppLang.ID to "Bahasa Indonesia", AppLang.EN to "English")) {
+      val selected = lang == Lang.pref
+      Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(selected, role = Role.RadioButton) {
+        Lang.set(lang)
+        close()
+      }, verticalAlignment = Alignment.CenterVertically) {
+        T(label, Type.item, modifier = Modifier.weight(1f))
+        if (selected) Icon(I.check, 22.dp, c.accent)
       }
     }
   }
 }
 
-// A tiny drawing of the app in that palette: a title, the hero card, the floating bar.
 @Composable
-private fun Mini(p: Palette, modifier: Modifier) {
-  Column(modifier.fillMaxHeight().background(p.bg).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-    Box(Modifier.height(6.dp).fillMaxWidth(0.65f).background(p.ink, RoundedCornerShape(3.dp)))
-    Box(Modifier.weight(1f).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(p.hero), RoundedCornerShape(5.dp)))
-    Box(Modifier.height(7.dp).fillMaxWidth(0.8f).align(Alignment.CenterHorizontally).background(p.panel, RoundedCornerShape(4.dp)))
+private fun ThemePicker() {
+  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface)) {
+    Image(painterResource(R.drawable.settings_panorama), null, Modifier.fillMaxWidth().aspectRatio(354f / 104f))
+    Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 8.dp, vertical = 6.dp)) {
+      listOf(ThemePref.System to "settings.theme.system", ThemePref.Light to "settings.theme.light",
+        ThemePref.Dark to "settings.theme.dark").forEach { (theme, key) ->
+        val selected = ThemeState.pref == theme
+        val shape = RoundedCornerShape(18.dp)
+        Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
+          .then(if (selected) Modifier.background(c.accentSoft) else Modifier)
+          .selectable(selected, role = Role.RadioButton) { ThemeState.set(theme) },
+          horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+          if (selected) Icon(I.check, 20.dp, c.accent, Modifier.padding(end = 5.dp))
+          T(tr(key), if (selected) Type.bold else Type.med, if (selected) c.accentInk else c.sub, align = TextAlign.Center)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SettingsGroup(title: String? = null, content: @Composable () -> Unit) {
+  if (title != null) T(title, Type.homeHeading.copy(fontSize = 18.sp, lineHeight = 26.sp),
+    modifier = Modifier.padding(top = 14.dp, bottom = 12.dp))
+  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(c.surface)) { content() }
+}
+
+@Composable
+private fun SettingRow(page: Setting, value: String = "", divider: Boolean = false, open: (Setting) -> Unit) {
+  if (divider) Box(Modifier.fillMaxWidth().padding(start = 52.dp, end = 20.dp).height(1.dp).background(c.line.copy(alpha = 0.55f)))
+  Row(Modifier.fillMaxWidth().heightIn(min = if (divider) 59.dp else 60.dp)
+    .tap(pressed = c.sunken) { open(page) }.padding(horizontal = 16.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically) {
+    Image(painterResource(page.icon), null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(c.accent))
+    T(tr(page.key), Type.item, modifier = Modifier.weight(1f).padding(start = 14.dp, end = 6.dp))
+    if (value.isNotBlank()) T(value, Type.small, c.sub, Modifier.widthIn(max = 134.dp), maxLines = 2, align = TextAlign.End)
+    Icon(I.chevronRight, 18.dp, c.sub, Modifier.padding(start = 10.dp))
   }
 }
