@@ -245,7 +245,8 @@ private fun Root() {
 
 @Composable
 private fun MainShell() {
-  ReleaseNotice()
+  val updateCheck = remember { UpdateCheck() }
+  ReleaseNotice(updateCheck)
   val nav = LocalNav.current
   BackHandler(nav.tab != Tab.Tools) { nav.tab = Tab.Tools }
   val draft = Drafts.current
@@ -267,7 +268,7 @@ private fun MainShell() {
             Tab.Home -> HomeScreen()
             Tab.Tools -> ToolsCatalog()
             Tab.Files -> FilesTab()
-            Tab.Settings -> SettingsTab()
+            Tab.Settings -> SettingsTab(updateCheck)
           }
         }
       }

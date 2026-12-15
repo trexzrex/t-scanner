@@ -33,66 +33,119 @@ internal fun isNewerRelease(current: String, latest: String): Boolean {
 internal fun shouldRemind(latest: String, dismissed: String?, at: Long, now: Long) =
   latest != dismissed || now - at !in 0L until 86_400_000L
 
-// Read only the public redirect. No document data or device identifier is sent.
-private fun latestVersion(): String? {
-  val request = URL("$RELEASES/latest").openConnection() as HttpURLConnection
+internal fun releaseTag(location: String?): String? {
+  val path = location?.removePrefix("https://github.com") ?: return null
+  val prefix = "/trexzrex/t-scanner/releases/tag/v"
+  return path.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf(stable::matches)
+}
+
+internal fun resolveRelease(primary: () -> String?, fallback: () -> String?): String? {
+  for (lookup in listOf(primary, fallback)) {
+    try {
+      lookup()?.trim()?.takeIf(stable::matches)?.let { return it }
+    } catch (_: java.io.IOException) { /* Try the other host. */ }
+  }
+  return null
+}
+
+internal enum class UpdateResult { Available, Deferred, Current, Failed }
+
+internal fun updateResult(installed: String, latest: String?, manual: Boolean, remind: Boolean) = when {
+  latest == null || !stable.matches(installed) || !stable.matches(latest) -> UpdateResult.Failed
+  !isNewerRelease(installed, latest) -> UpdateResult.Current
+  manual || remind -> UpdateResult.Available
+  else -> UpdateResult.Deferred
+}
+
+private fun checkHost(url: String, redirect: Boolean): String? {
+  val request = URL(url).openConnection() as HttpURLConnection
   return try {
     request.instanceFollowRedirects = false
-    request.requestMethod = "HEAD"
+    request.setRequestProperty("User-Agent", "T-Scanner-Update")
+    request.setRequestProperty("Cache-Control", "no-cache")
     request.useCaches = false
     request.connectTimeout = 5000
     request.readTimeout = 5000
-    if (request.responseCode !in 300..399) return null
-    val prefix = "$RELEASES/tag/v"
-    request.getHeaderField("Location")?.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf(stable::matches)
+    when {
+      redirect && request.responseCode in 300..399 -> releaseTag(request.getHeaderField("Location"))
+      !redirect && request.responseCode == 200 -> request.inputStream.bufferedReader().use { it.readLine() }
+      else -> null
+    }
   } finally { request.disconnect() }
 }
 
+internal class UpdateCheck {
+  var request by mutableStateOf(0)
+    private set
+  var manual by mutableStateOf(false)
+  var message by mutableStateOf<String?>(null)
+  fun start() {
+    manual = true
+    request++
+  }
+}
+
 @Composable
-internal fun ReleaseNotice() {
+internal fun ReleaseNotice(check: UpdateCheck) {
   val scope = rememberCoroutineScope()
   val prefs = remember { appContext.getSharedPreferences("release-notice", Context.MODE_PRIVATE) }
-  var online by remember { mutableStateOf(false) }
+  var resumed by remember { mutableStateOf(false) }
+  var networkChange by remember { mutableStateOf(0) }
   var offer by remember { mutableStateOf<String?>(null) }
   LifecycleResumeEffect(Unit) {
     val manager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     var active = true
-    fun refresh() = scope.launch {
-      if (active) online = runCatching {
-        manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-      }.getOrDefault(false)
-    }
+    resumed = true
+    var validated = false
     val callback = object : ConnectivityManager.NetworkCallback() {
-      override fun onAvailable(network: Network) { refresh() }
-      override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { refresh() }
-      override fun onLost(network: Network) { refresh() }
+      override fun onAvailable(network: Network) {
+        validated = false
+        scope.launch { if (active) networkChange++ }
+      }
+      override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+        val now = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        if (now && !validated) scope.launch { if (active) networkChange++ }
+        validated = now
+      }
     }
     runCatching { manager.registerDefaultNetworkCallback(callback) }
-    refresh()
     onPauseOrDispose {
       active = false
-      online = false
+      resumed = false
       runCatching { manager.unregisterNetworkCallback(callback) }
     }
   }
-  LaunchedEffect(online) {
-    if (!online) return@LaunchedEffect
-    val installed = appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName ?: return@LaunchedEffect
+  LaunchedEffect(resumed, check.request, networkChange) {
+    if (!resumed) return@LaunchedEffect
+    val installed = appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName.orEmpty()
+    if (!check.manual) delay(600)
     while (true) {
-      val now = System.currentTimeMillis()
-      val elapsed = now - prefs.getLong("checked", 0L)
-      val cached = prefs.getString("latest", null)
-      val latest = if (elapsed in 0L until 3_600_000L && cached != null) cached else {
-        withContext(Dispatchers.IO) { runCatching { latestVersion() }.getOrNull() }?.also {
-          prefs.edit().putString("latest", it).putLong("checked", now).apply()
-        }
+      val manual = check.manual
+      if (offer != null && !manual) {
+        delay(900_000L)
+        continue
       }
-      offer = latest?.takeIf { isNewerRelease(installed, it) && shouldRemind(it, prefs.getString("dismissed", null), prefs.getLong("at", 0L), now) }
-      delay(if (latest == null) 300_000L else 3_600_000L)
+      val latest = withContext(Dispatchers.IO) {
+        try {
+          resolveRelease({ checkHost("$RELEASES/latest", true) }, { checkHost("https://tscanner.vercel.app/latest.txt", false) })
+        } catch (_: SecurityException) { null }
+      }
+      val remind = latest != null && shouldRemind(latest, prefs.getString("dismissed", null), prefs.getLong("at", 0L), System.currentTimeMillis())
+      val result = updateResult(installed, latest, manual, remind)
+      if (result == UpdateResult.Available) offer = latest
+      if (manual) {
+        check.message = when (result) {
+          UpdateResult.Failed -> "update.failed"
+          UpdateResult.Current -> "update.current"
+          else -> null
+        }
+        check.manual = false
+      }
+      delay(if (latest == null) 60_000L else 900_000L)
     }
   }
   val version = offer ?: return
-  if (!online) return
+  if (!resumed) return
   val later = {
     prefs.edit().putString("dismissed", version).putLong("at", System.currentTimeMillis()).apply()
     offer = null

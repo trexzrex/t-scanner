@@ -54,7 +54,7 @@ internal fun storageSummary(count: Int, size: String) =
   "${pluralTr(count, "word.file.one", "word.file.many")} · $size"
 
 @Composable
-fun SettingsTab() {
+internal fun SettingsTab(updateCheck: UpdateCheck) {
   var detail by remember { mutableStateOf<Setting?>(null) }
   val files = remember(Store.version) { listAllFiles() }
   var clearConfirm by remember { mutableStateOf(false) }
@@ -91,6 +91,9 @@ fun SettingsTab() {
     SettingsGroup(tr("settings.app")) {
       SettingRow(Setting.Privacy) { detail = it }
       SettingRow(Setting.About, version, divider = true) { detail = it }
+      ListRow(tr("update.check"), lead = { Lead(I.sync) },
+        subtitle = if (updateCheck.manual) tr("update.checking") else updateCheck.message?.let { tr(it) },
+        onClick = if (updateCheck.manual) null else updateCheck::start)
     }
     SettingsGroup(tr("settings.feedback")) {
       ListRow(tr("settings.bug"), first = true, subtitle = tr("settings.publicIssue"), chevron = true,
