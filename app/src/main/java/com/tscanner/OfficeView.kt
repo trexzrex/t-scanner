@@ -27,13 +27,12 @@ import java.io.File
 
 internal sealed interface OfficeContent {
   class Plain(val text: String) : OfficeContent
-  class Doc(val items: List<OfficeItem>) : OfficeContent
+  class Paper(val pages: List<PaperPage>) : OfficeContent
   class Slides(val pages: List<List<OfficeItem>>) : OfficeContent
-  class Book(val sheets: List<Pair<String, List<List<String>>>>) : OfficeContent
   class Pdf(val count: Int) : OfficeContent
 }
 
-internal fun officeContent(path: String, name: String): OfficeContent {
+internal fun officeContent(path: String, name: String, metrics: PaperMetrics = PaperMetrics()): OfficeContent {
   val file = File(pathOf(path))
   val ext = name.substringAfterLast('.', "").lowercase()
   if (ext == "pdf") return OfficeContent.Pdf(previewPageCount(path))
@@ -54,9 +53,7 @@ internal fun officeContent(path: String, name: String): OfficeContent {
   }
   return when (ext) {
     "docx" -> {
-      val items = documentBlocks(xml("word/document.xml"), rels("word/_rels/document.xml.rels", "word"), parts)
-      if (items.isEmpty()) fail(tr("read.error"))
-      OfficeContent.Doc(items)
+      OfficeContent.Paper(paperWord(xml("word/document.xml"), rels("word/_rels/document.xml.rels", "word"), parts, metrics))
     }
     "pptx" -> {
       val slides = ordered("presentation", "ppt", "sldId", Regex("""ppt/slides/slide(\d+)\.xml"""))
@@ -70,10 +67,9 @@ internal fun officeContent(path: String, name: String): OfficeContent {
       val shared = parts["xl/sharedStrings.xml"]?.let { xlsxSharedStrings(it.toString(Charsets.UTF_8)) }.orEmpty()
       val sheets = ordered("workbook", "xl", "sheet", Regex("""xl/worksheets/sheet(\d+)\.xml"""))
       if (sheets.isEmpty()) fail(tr("read.error"))
-      OfficeContent.Book(sheets.map { (title, key) ->
-        val rows = xlsxSheetRows(xml(key), shared)
-        if (rows.any { it.size > 256 }) fail(tr("read.large"))
-        title to rows
+      val styles = parts["xl/styles.xml"]?.let { sheetStyles(it.toString(Charsets.UTF_8)) }.orEmpty()
+      OfficeContent.Paper(sheets.flatMap { (title, key) ->
+        paperSheet(title, xml(key), shared, styles, metrics)
       })
     }
     else -> fail(tr("read.error"))
@@ -136,7 +132,7 @@ fun OfficeViewScreen(path: String, name: String) {
   var failure by remember(path) { mutableStateOf("") }
   LaunchedEffect(path) {
     try {
-      content = withContext(Dispatchers.IO) { officeContent(path, name) }
+      content = withContext(Dispatchers.IO) { officeContent(path, name, androidPaperMetrics()) }
     } catch (e: CancellationException) { throw e }
     catch (e: Exception) { failure = (e as? UserError)?.message ?: tr("read.error") }
   }
@@ -153,24 +149,13 @@ fun OfficeViewScreen(path: String, name: String) {
         is OfficeContent.Plain -> SelectionContainer(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
           T(read.text.ifBlank { tr("read.empty") }, Type.med.copy(fontSize = 15.sp))
         }
-        is OfficeContent.Doc -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          itemsIndexed(read.items) { _, block -> Block(block) }
-        }
+        is OfficeContent.Paper -> PaperReader(read.pages)
         is OfficeContent.Slides -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
           itemsIndexed(read.pages) { i, blocks ->
             Column(Modifier.fillMaxWidth().background(c.surface).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               T("Slide ${i + 1}", Type.label, c.sub)
               if (blocks.isEmpty()) T(tr("read.blankSlide"), Type.small, c.sub)
               blocks.forEach { Block(it) }
-            }
-          }
-        }
-        is OfficeContent.Book -> {
-          LazyColumn(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()), contentPadding = PaddingValues(14.dp)) {
-            read.sheets.forEach { (title, rows) ->
-              item { T(title, Type.bold, c.ink, Modifier.padding(vertical = 12.dp)) }
-              if (rows.isEmpty()) item { T(tr("read.empty"), Type.small, c.sub) }
-              itemsIndexed(rows) { index, cells -> Cells(cells, index == 0, cells.size) }
             }
           }
         }

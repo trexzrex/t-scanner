@@ -220,7 +220,7 @@ internal fun xlsxSharedStrings(xml: String): List<String> =
       .joinToString("") { xmlUnescape(it.groupValues[1]) }
   }.toList()
 
-private fun columnOf(ref: String): Int {
+internal fun columnOf(ref: String): Int {
   var n = 0
   for (ch in ref) {
     if (ch !in 'A'..'Z') break

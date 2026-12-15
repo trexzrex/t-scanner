@@ -8,8 +8,8 @@ class IncomingDocumentTest {
     val file = java.io.File.createTempFile("reader", ".zip")
     try {
       file.writeBytes(textToDocx(listOf("Tugas", "Bab 1")))
-      val doc = officeContent(file.path, "Materi.docx") as OfficeContent.Doc
-      assertEquals(listOf("Tugas", "Bab 1"), doc.items.map { (it as OfficeItem.Text).text })
+      val doc = officeContent(file.path, "Materi.docx") as OfficeContent.Paper
+      assertEquals(listOf("Tugas", "Bab 1"), doc.pages.flatMap { page -> page.words.map { it.text } })
       file.writeBytes(slidesToPptx(listOf(PptxSlide(400f, 400f, byteArrayOf(1, 2)))))
       val slides = officeContent(file.path, "Materi.pptx") as OfficeContent.Slides
       assertArrayEquals(byteArrayOf(1, 2), (slides.pages.single().single() as OfficeItem.Picture).bytes)
@@ -23,8 +23,10 @@ class IncomingDocumentTest {
         part("xl/_rels/workbook.xml.rels", """<Relationships><Relationship Target="/xl/worksheets/sheet2.xml" Id="r2"/></Relationships>""")
         part("xl/worksheets/sheet2.xml", """<worksheet><sheetData><row r="1"><c r="B1"><v>500</v></c></row></sheetData></worksheet>""")
       }
-      val book = officeContent(file.path, "Nilai.xlsx") as OfficeContent.Book
-      assertEquals("Biaya" to listOf(listOf("", "500")), book.sheets.single())
+      val sheet = (officeContent(file.path, "Nilai.xlsx") as OfficeContent.Paper).pages.single()
+      assertEquals("Biaya", sheet.title)
+      assertEquals("500", sheet.words.single().text)
+      assertTrue(sheet.words.single().x >= sheet.boxes[1].x)
     } finally { file.delete() }
   }
 

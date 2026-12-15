@@ -16,7 +16,7 @@ internal sealed interface OfficeItem {
 
 // Read only preview parts, with a decompressed size limit even for highly compressed documents.
 internal fun previewParts(file: File): Map<String, ByteArray> = ZipFile(file).use { zip ->
-  val wanted = Regex("word/(document.xml|_rels/document.xml.rels|media/.*)|ppt/(presentation.xml|_rels/presentation.xml.rels|slides/.*|media/.*)|xl/(workbook.xml|_rels/workbook.xml.rels|sharedStrings.xml|worksheets/sheet[0-9]+.xml)")
+  val wanted = Regex("word/(document.xml|_rels/document.xml.rels|media/.*)|ppt/(presentation.xml|_rels/presentation.xml.rels|slides/.*|media/.*)|xl/(workbook.xml|_rels/workbook.xml.rels|styles.xml|sharedStrings.xml|worksheets/sheet[0-9]+.xml)")
   val parts = mutableMapOf<String, ByteArray>()
   var remaining = 48L * 1024 * 1024
   for (entry in zip.entries()) {
@@ -33,7 +33,7 @@ internal fun previewParts(file: File): Map<String, ByteArray> = ZipFile(file).us
   parts
 }
 
-private fun parsePart(xml: String, handler: DefaultHandler) {
+internal fun parsePart(xml: String, handler: DefaultHandler) {
   if (xml.contains("<!DOCTYPE", ignoreCase = true)) fail(tr("read.error"))
   SAXParserFactory.newInstance().apply { isNamespaceAware = true }.newSAXParser()
     .parse(InputSource(StringReader(xml.removePrefix("\uFEFF"))), handler)
