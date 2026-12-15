@@ -4,27 +4,33 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The Home grid shows at most eight tools: pinned ones first, otherwise a stable random handful. */
+/** Pins displace only the tail of the stable Home grid. */
 class ShortcutsTest {
   private val catalog = listOf("a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l")
 
   @Test
-  fun pinnedToolsComeFirstInPinOrder() {
-    val picked = pickShortcuts(listOf("c", "a"), catalog, 1)
-    assertEquals(listOf("c", "a"), picked)
+  fun newPinsShiftTheSameEightTools() {
+    val before = pickShortcuts(emptyList(), catalog, 1)
+    val outside = catalog.filterNot { it in before }
+    for (n in 1..2) {
+      val pins = outside.take(n)
+      assertEquals(pins.reversed() + before.dropLast(n), pickShortcuts(pins, catalog, 1))
+    }
   }
 
   @Test
   fun pinnedToolsAreCappedAtEight() {
     val picked = pickShortcuts(listOf("a", "b", "c", "d", "e", "f", "g", "h", "i"), catalog, 1)
     assertEquals(MAX_SHORTCUTS, picked.size)
-    assertEquals(listOf("a", "b", "c", "d", "e", "f", "g", "h"), picked)
+    assertEquals(listOf("i", "h", "g", "f", "e", "d", "c", "b"), picked)
   }
 
   @Test
   fun anUnknownPinIsSkipped() {
     val picked = pickShortcuts(listOf("zz", "b"), catalog, 1)
-    assertEquals(listOf("b"), picked)
+    assertEquals("b", picked.first())
+    assertEquals(8, picked.size)
+    assertTrue("zz" !in picked)
   }
 
   @Test
@@ -51,9 +57,9 @@ class ShortcutsTest {
   }
 
   @Test
-  fun pinnedToolsKeepTheirPlaceEvenWithOtherPins() {
-    val picked = pickShortcuts(listOf("b", "d"), catalog, 9)
-    assertEquals(listOf("b", "d"), picked)
-    assertTrue(picked.size <= MAX_SHORTCUTS)
+  fun pinningAnExistingTileMovesItWithoutDuplicatingIt() {
+    val before = pickShortcuts(emptyList(), catalog, 9)
+    val id = before[4]
+    assertEquals(listOf(id) + (before - id), pickShortcuts(listOf(id), catalog, 9))
   }
 }

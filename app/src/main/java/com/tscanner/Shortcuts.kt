@@ -19,9 +19,7 @@ object ShortcutSession {
 /**
  * The tools the Home grid shows.
  *
- * Pinned tools come first, in the order they were pinned. When nothing is pinned, the grid fills up with tools picked
- * at random from the catalog: the order only stays put for the length of the session, so the Home screen does not look
- * frozen but also does not shuffle itself under the user's finger.
+ * Newest pin first. Shuffle the entire catalog before skipping duplicates so the other tiles keep their order.
  *
  * [sessionSeed] keeps that random pick stable for one session; pass a fresh seed to get a new one.
  */
@@ -29,16 +27,11 @@ fun pickShortcuts(pinned: List<String>, catalog: List<String>, sessionSeed: Int)
   val known = catalog.toSet()
   val picked = LinkedHashSet<String>()
   // A pin the catalog no longer knows is skipped rather than shown as a blank tile.
-  for (id in pinned) {
+  for (id in pinned.asReversed()) {
     if (id in known) picked.add(id)
     if (picked.size == MAX_SHORTCUTS) return picked.toList()
   }
-  if (picked.isNotEmpty()) return picked.toList()
-  // Nothing pinned: a random handful, without repeats.
-  val rest = catalog.filter { it !in picked }
-  val random = Random(sessionSeed)
-  val shuffled = rest.shuffled(random)
-  for (id in shuffled) {
+  for (id in catalog.shuffled(Random(sessionSeed))) {
     picked.add(id)
     if (picked.size == MAX_SHORTCUTS) break
   }

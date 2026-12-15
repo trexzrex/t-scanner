@@ -5,6 +5,16 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BookScanTest {
+  @Test fun confirmedFitScalesToFullPhotoAndKeepsRightPageOffset() {
+    val layout = BookLayout(.4f, 0, listOf(doubleArrayOf(.1, .1, .8, .8), doubleArrayOf(.25, 0.0, .75, 1.0)))
+    assertEquals(listOf(PageArea(40, 60, 320, 480), PageArea(550, 0, 450, 600)), layout.areas(1000, 600))
+    assertEquals(listOf(PageArea(120, 180, 960, 1440), PageArea(1650, 0, 1350, 1800)), layout.areas(3000, 1800))
+  }
+
+  @Test fun noFitPreservesBothSidesOfOddSpread() {
+    assertEquals(listOf(PageArea(0, 0, 201, 300), PageArea(201, 0, 200, 300)),
+      BookLayout(.5f, 0, listOf(null, null)).areas(401, 300))
+  }
   @Test fun centerDividesOddWidthWithoutDroppingAColumn() {
     assertEquals(201, bookSplitColumn(401, 300, 0.5f))
   }

@@ -11,24 +11,41 @@ internal fun bookSplitColumn(width: Int, height: Int, divider: Float): Int? {
   return (width * divider.coerceIn(bookDividerRange)).roundToInt().coerceIn(1, width - 1)
 }
 
-/** Stages both halves for one scan update. Each has its own source so edits and retakes stay independent.
- *  `fitPage` crops each half to the detected page bounds (auto-fit to the paper), falling back to the raw half. */
-internal fun splitBookPages(docId: String, photo: Photo, divider: Float, rotation: Int, staged: MutableList<ScanPage>, fitPage: Boolean = false) {
-  val spread = DocVision.rotate(DocVision.load(appContext, photo.path, 2400), rotation.toFloat())
+internal data class PageArea(val x: Int, val y: Int, val width: Int, val height: Int)
+
+// Freeze the two relative crop boxes shown on screen. Never re-detect after confirmation.
+internal class BookLayout(val divider: Float, val rotation: Int, private val boxes: List<DoubleArray?>) {
+  fun areas(width: Int, height: Int): List<PageArea> {
+    val split = requireNotNull(bookSplitColumn(width, height, divider))
+    return listOf(0 to split, split to width - split).mapIndexed { i, (start, w) ->
+      val box = boxes[i]
+      if (box == null || w < 2 || height < 2) PageArea(start, 0, w, height)
+      else {
+        val x = (box[0] * w).roundToInt().coerceIn(0, w - 2)
+        val y = (box[1] * height).roundToInt().coerceIn(0, height - 2)
+        PageArea(start + x, y, (box[2] * w).roundToInt().coerceIn(2, w - x),
+          (box[3] * height).roundToInt().coerceIn(2, height - y))
+      }
+    }
+  }
+}
+
+internal fun previewBook(spread: Bitmap, divider: Float, rotation: Int, fit: Boolean): BookLayout {
+  val raw = BookLayout(divider, rotation, listOf(null, null))
+  if (!fit) return raw
+  val boxes = raw.areas(spread.width, spread.height).map { area ->
+    val half = Bitmap.createBitmap(spread, area.x, 0, area.width, area.height)
+    try { runCatching { DocVision.autoCrop(half) }.getOrNull() } finally { half.recycle() }
+  }
+  return BookLayout(divider, rotation, boxes)
+}
+
+internal fun splitBookPages(docId: String, photo: Photo, layout: BookLayout, staged: MutableList<ScanPage>) {
+  val spread = DocVision.rotate(DocVision.load(appContext, photo.path, 2400), layout.rotation.toFloat())
   try {
-    val split = requireNotNull(bookSplitColumn(spread.width, spread.height, divider))
-    for ((x, width) in listOf(0 to split, split to spread.width - split)) {
-      val half = Bitmap.createBitmap(spread, x, 0, width, spread.height)
+    for (area in layout.areas(spread.width, spread.height)) {
+      val page = Bitmap.createBitmap(spread, area.x, area.y, area.width, area.height)
       try {
-        // Auto-fit: trim each half to its page, so the near page and desk background don't ride along.
-        val box = if (fitPage) runCatching { DocVision.autoCrop(half) }.getOrNull() else null
-        val page = if (box != null) {
-          val px = (box[0] * width).roundToInt().coerceIn(0, width - 2)
-          val py = (box[1] * spread.height).roundToInt().coerceIn(0, spread.height - 2)
-          val pw = (box[2] * width).roundToInt().coerceIn(2, width - px)
-          val ph = (box[3] * spread.height).roundToInt().coerceIn(2, spread.height - py)
-          Bitmap.createBitmap(half, px, py, pw, ph)
-        } else half
         val file = DocVision.newFile(File(appContext.cacheDir, "doc-scans"))
         try {
           file.outputStream().use { check(page.compress(Bitmap.CompressFormat.JPEG, 94, it)) }
@@ -38,9 +55,8 @@ internal fun splitBookPages(docId: String, photo: Photo, divider: Float, rotatio
         } finally {
           deleteQuietly(file.path)
         }
-        if (page !== half) page.recycle()
       } finally {
-        half.recycle()
+        page.recycle()
       }
     }
   } finally {

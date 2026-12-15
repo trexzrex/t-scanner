@@ -81,6 +81,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -383,11 +385,11 @@ private fun Capture(
     }
   }
 
-  suspend fun addSpread(photo: Photo, divider: Float, rotation: Int, fitPage: Boolean) {
+  suspend fun addSpread(photo: Photo, layout: BookLayout) {
     val staged = mutableListOf<ScanPage>()
     var added = false
     try {
-      withContext(Dispatchers.IO) { splitBookPages(doc.id, photo, divider, rotation, staged, fitPage) }
+      withContext(Dispatchers.IO) { splitBookPages(doc.id, photo, layout, staged) }
       onAdd(staged.toList())
       added = true
     } finally {
@@ -408,19 +410,7 @@ private fun Capture(
         launch { flashFx.snapTo(1f); flashFx.animateTo(0f, tween(260)) }
         try {
           val photo = camera.takePicture(spreadCapture)
-          if (spreadCapture) {
-            if (bookSplitColumn(photo.width, photo.height, .5f) == null) spread = photo
-            else try {
-              addSpread(photo, .5f, 0, true)
-            } catch (e: CancellationException) {
-              throw e
-            } catch (_: Exception) {
-              spread = photo
-              captureError = tr("scan.addPagesFail")
-            } finally {
-              if (spread !== photo) deleteQuietly(photo.path)
-            }
-          }
+          if (spreadCapture) spread = photo
           else try {
             val warning = if (!single || mode == "id") warningMessage(scanWarnings(photo.path)) else ""
             if (warning.isNotEmpty()) Toast.makeText(context, warning, Toast.LENGTH_LONG).show()
@@ -516,14 +506,14 @@ private fun Capture(
   }
 
   if (activeSpread != null) {
-    BookSpreadReview(activeSpread, busy, captureError, onDiscard = { spread = null; captureError = "" }) { divider, rotation, fitPage ->
+    BookSpreadReview(activeSpread, busy, captureError, onDiscard = { spread = null; captureError = "" }) { layout ->
       if (!track.busy) {
         track.busy = true
         busy = true
         captureError = ""
         scope.launch {
           try {
-            addSpread(activeSpread, divider, rotation, fitPage)
+            addSpread(activeSpread, layout)
             spread = null
           } catch (e: CancellationException) {
             throw e
@@ -877,19 +867,32 @@ private fun Capture(
 }
 
 @Composable
-private fun BookSpreadReview(photo: Photo, busy: Boolean, error: String, onDiscard: () -> Unit, onAdd: (Float, Int, Boolean) -> Unit) {
+private fun BookSpreadReview(photo: Photo, busy: Boolean, error: String, onDiscard: () -> Unit, onAdd: (BookLayout) -> Unit) {
   var divider by remember(photo.path) { mutableStateOf(0.5f) }
   var rotation by remember(photo.path) { mutableStateOf(0) }
   val turned = rotation % 180 != 0
   val width = if (turned) photo.height else photo.width
   val height = if (turned) photo.width else photo.height
   val split = bookSplitColumn(width, height, divider)
-  val image by produceState<ImageBitmap?>(null, photo.path, rotation) {
-    value = null
-    value = withContext(Dispatchers.IO) {
-      runCatching { DocVision.rotate(DocVision.load(appContext, photo.path, 700), rotation.toFloat()).asImageBitmap() }.getOrNull()
+  var fitPage by remember(photo.path) { mutableStateOf(true) }
+  val bitmap by androidx.compose.runtime.key(photo.path, rotation) {
+    produceState<android.graphics.Bitmap?>(null) {
+      value = withContext(Dispatchers.IO) {
+        runCatching { DocVision.rotate(DocVision.load(appContext, photo.path, 900), rotation.toFloat()) }.getOrNull()
+      }
     }
   }
+  val source = bitmap
+  val image = remember(source) { source?.asImageBitmap() }
+  val layout by androidx.compose.runtime.key(source, divider, fitPage, rotation) {
+    produceState<BookLayout?>(null) {
+      if (source != null && split != null && source.width > source.height) {
+        if (fitPage) kotlinx.coroutines.delay(150)
+        value = withContext(Dispatchers.Default) { previewBook(source, divider, rotation, fitPage) }
+      }
+    }
+  }
+  val confirmed = layout
   Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
       T(tr("scan.splitSpread"), Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f))
@@ -907,6 +910,24 @@ private fun BookSpreadReview(photo: Photo, busy: Boolean, error: String, onDisca
         }
       }
     }
+    if (split != null) {
+      T(tr("scan.pagePreview"), Type.small, ScanUi.dim, Modifier.padding(vertical = 4.dp))
+      Box(Modifier.fillMaxWidth().weight(.72f).background(ScanUi.panel, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        if (confirmed != null && image != null) {
+          Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            confirmed.areas(image.width, image.height).forEach { area ->
+              Canvas(Modifier.weight(1f).fillMaxSize()) {
+                val scale = minOf(size.width / area.width, size.height / area.height)
+                val w = (area.width * scale).roundToInt().coerceAtLeast(1)
+                val h = (area.height * scale).roundToInt().coerceAtLeast(1)
+                drawImage(image, srcOffset = IntOffset(area.x, area.y), srcSize = IntSize(area.width, area.height),
+                  dstOffset = IntOffset((size.width.toInt()-w)/2, (size.height.toInt()-h)/2), dstSize = IntSize(w, h))
+              }
+            }
+          }
+        } else Spinner(ScanUi.accent)
+      }
+    }
     T(
       if (error.isNotEmpty()) error else if (split == null) tr("scan.spreadFail") else tr("scan.dividerHint"),
       Type.med, ScanUi.text, Modifier.fillMaxWidth().padding(top = 12.dp), align = TextAlign.Center,
@@ -916,8 +937,6 @@ private fun BookSpreadReview(photo: Photo, busy: Boolean, error: String, onDisca
       enabled = !busy, valueRange = bookDividerRange,
       colors = SliderDefaults.colors(thumbColor = ScanUi.accent, activeTrackColor = ScanUi.accent, inactiveTrackColor = ScanUi.raised),
     )
-    // Keep manual fit control available when correcting a rotated spread.
-    var fitPage by remember(photo.path) { mutableStateOf(true) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
       val chipColor by animateColorAsState(if (fitPage) ScanUi.accent else ScanUi.raised, label = "fit")
       Row(
@@ -936,7 +955,7 @@ private fun BookSpreadReview(photo: Photo, busy: Boolean, error: String, onDisca
           .border(1.dp, ScanUi.raised, CircleShape),
         contentAlignment = Alignment.Center,
       ) { T(tr("scan.retakeSpread"), Type.button, if (busy) ScanUi.dim else ScanUi.text) }
-      Btn(tr("scan.addPages", 2), Modifier.weight(1f), kind = BtnKind.Accent, enabled = split != null && image != null, busy = busy) { onAdd(divider, rotation, fitPage) }
+      Btn(tr("scan.addPages", 2), Modifier.weight(1f), kind = BtnKind.Accent, enabled = confirmed != null && !busy, busy = busy) { confirmed?.let(onAdd) }
     }
   }
 }

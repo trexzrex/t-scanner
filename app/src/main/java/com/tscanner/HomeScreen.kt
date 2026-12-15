@@ -40,7 +40,7 @@ fun HomeScreen() {
   val found = if (searching) files.filter { matches(it.name, tokens) } else emptyList()
   // The search looks in both languages, so "gabung" finds the tool in Indonesian and "merge" finds it in English.
   val tools = if (searching) TOOLS.filter { matches("${toolTitle(it)} ${it.title} ${it.desc}", tokens) } else emptyList()
-  // The shortcuts never change while the app is open: pinned ones first, otherwise a random handful. Pinning a tool
+  // Each new pin moves to the front. Pinning a tool
   // from another screen changes the list right away.
   val pinned = Pins.ids
   val shortcuts = remember(pinned) { pickShortcuts(pinned, TOOLS.map { it.id }, ShortcutSession.seed).mapNotNull { toolById(it) } }
