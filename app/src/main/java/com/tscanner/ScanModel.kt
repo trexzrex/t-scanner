@@ -60,6 +60,8 @@ data class ScanDoc(
   val pages: List<ScanPage>,
   val pdf: PdfRef? = null,
   val saved: SavedScan? = null, // state at the last Save PDF, for "Discard changes"
+  val driveId: String? = null,
+  val driveRevision: String = "",
 )
 
 val KIND_LABEL = linkedMapOf(
@@ -193,6 +195,24 @@ private fun ownedPdf(ref: PdfRef?): File? {
   return file.takeIf { it.isFile && pdfFingerprint(it) == fingerprint }
 }
 
+internal fun forkDriveScan(source: ScanDoc, pdf: File, remote: DriveFile): String {
+  val saved = source.saved ?: throw UserError(tr("files.changed"))
+  if (saved.sig != pdfFingerprint(pdf)) throw UserError(tr("files.changed"))
+  val id = uid()
+  try {
+    val pages = saved.pages.map { page -> page.copy(shots = page.shots.map { shot ->
+      val src = File(pathOf(shot.src)).copyTo(File(dirOf(id), "src-${uid()}.jpg"))
+      shot.copy(src = src.path, out = null, outRev = null, outW = null, outH = null)
+    }) }
+    saveDoc(source.copy(id = id, pages = pages, pdf = null, saved = saved.copy(pages = pages), driveId = remote.id, driveRevision = remote.modifiedTime))
+    check(loadDoc(id) != null)
+    return id
+  } catch (e: Exception) {
+    deleteDoc(id)
+    throw e
+  }
+}
+
 internal fun linkedScanForReplacement(file: File): ScanDoc? {
   val doc = listDocs().firstOrNull { it.pdf?.let { ref -> pathOf(ref.path) } == file.path } ?: return null
   return doc.takeIf { ownedPdf(it.pdf) != null }
@@ -226,6 +246,13 @@ suspend fun exportPdf(doc: ScanDoc): ScanDoc = withContext(Dispatchers.IO) {
   val next = try {
     if (searchable) runCatching { ocrPdf(tmp.readBytes()) }.getOrNull()?.let { tmp.writeBytes(it) }
     val fingerprint = pdfFingerprint(tmp)
+    if (doc.driveId != null) {
+      val revision = Backup.saveDriveEdit(doc.driveId, doc.driveRevision, tmp)
+      val copied = doc.copy(driveRevision = revision, saved = SavedScan(doc.name, doc.pages, fingerprint, searchable))
+      saveDoc(copied)
+      cleanFiles(copied)
+      return@withContext copied
+    }
     synchronized(FileRecovery) {
       val stored = loadDoc(doc.id) ?: doc
       val old = ownedPdf(stored.pdf)

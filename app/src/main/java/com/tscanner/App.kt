@@ -95,6 +95,10 @@ class Nav(private val controller: NavHostController) {
     controller.navigate(ViewerRoute(path, name)) { launchSingleTop = true }
   }
 
+  fun editDrive(path: String, file: DriveFile, edit: Boolean = true) {
+    controller.navigate(ViewerRoute(path, file.name, file.id, file.modifiedTime, edit))
+  }
+
   /** Swaps the open viewer for another file (a marked-up copy), so back still leads where it did. */
   fun replaceViewer(path: String, name: String) {
     controller.navigate(ViewerRoute(path, name)) { popUpTo<ViewerRoute> { inclusive = true } }
@@ -225,7 +229,7 @@ private fun Root() {
           composable<ViewerRoute> { entry ->
             val v = entry.toRoute<ViewerRoute>()
             androidx.compose.runtime.key(v.path) {
-              if (v.name.endsWith(".pdf", true) && Viewer.supported) PdfViewerScreen(v.path, v.name)
+              if (v.name.endsWith(".pdf", true) && Viewer.supported) PdfViewerScreen(v.path, v.name, v.driveId, v.revision, v.edit)
               else OfficeViewScreen(v.path, v.name)
             }
           }

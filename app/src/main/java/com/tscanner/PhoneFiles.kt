@@ -135,6 +135,24 @@ fun PhoneFiles(query: String) {
     return
   }
 
+  var deleting by remember { mutableStateOf<Saved?>(null) }
+  var failed by remember { mutableStateOf(false) }
+  deleting?.let { f ->
+    ConfirmDialog(tr("files.deleteFileTitle"), tr("files.localBody", f.path), tr("files.delete"), danger = true, onDismiss = { deleting = null }) {
+      deleting = null
+      scope.launch {
+        failed = !withContext(Dispatchers.IO) {
+          runCatching {
+            val doc = File(f.path)
+            doc.isFile && doc.length() == f.size && doc.lastModified() == f.modified && doc.delete()
+          }.getOrDefault(false)
+        }
+        if (!failed) files = files?.filterNot { it.path == f.path }
+        rescan()
+      }
+    }
+  }
+  if (failed) T(tr("files.localError"), Type.small, fileDeleteColor)
   val all = files
   if (all == null) {
     T(tr("phone.looking"), Type.body, c.sub, Modifier.fillMaxWidth().padding(top = 36.dp), align = TextAlign.Center)
@@ -172,6 +190,7 @@ fun PhoneFiles(query: String) {
               T(fmtSize(f.size), Type.med.copy(fontSize = 12.5.sp, lineHeight = 17.sp), c.ink, maxLines = 1)
               T(fmtTime(f.modified), Type.small.copy(fontSize = 11.5.sp, lineHeight = 16.sp), c.sub, maxLines = 1)
             }
+            IconBtn(I.deleteOutline, color = fileDeleteColor, label = tr("files.delete")) { if (!busy) deleting = f }
           }
         }
       }

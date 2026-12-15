@@ -14,6 +14,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.serialization.Serializable
@@ -44,8 +46,21 @@ private const val FOLDER_MIME = "application/vnd.google-apps.folder"
 @Serializable
 data class Synced(val id: String, val driveModified: String, val localModified: Long, val size: Long)
 
+internal fun Synced.separateFrom(remoteId: String, modified: String) = remoteId != id || modified != driveModified
+
+internal fun driveCopyTarget(original: File): File {
+  var i = 1
+  while (true) {
+    val suffix = if (i == 1) "" else " $i"
+    val candidate = File(original.parentFile, "${original.nameWithoutExtension} (Drive$suffix).pdf")
+    if (!candidate.exists()) return candidate
+    i++
+  }
+}
+
 @Serializable
 data class BackupState(
+  val localOnly: Set<String> = emptySet(),
   val enabled: Boolean = false,
   val email: String? = null,
   val folderId: String? = null,
@@ -332,6 +347,7 @@ object Backup {
     }
   }
 
+  private val changes = Mutex()
   private suspend fun syncOnce() {
     val start = state
     val email = start.email
@@ -340,7 +356,7 @@ object Backup {
     // Every write is dropped if the account changed while this run was working.
     fun mine(fn: (BackupState) -> BackupState) = update { x -> if (x.email == email) fn(x) else x }
     try {
-      withToken(email) { token -> reconcile(token, email, ::mine) }
+      changes.withLock { if (state.email == email) withToken(email) { token -> reconcile(token, email, ::mine) } }
       mine { it.copy(lastSync = System.currentTimeMillis(), error = null) }
     } catch (e: Exception) {
       android.util.Log.w("PdfTools", "Drive sync failed", e) // the words shown are simplified; logcat keeps the cause
@@ -401,6 +417,9 @@ object Backup {
     val visibleFolderIds = remoteFolders.values.toSet()
     val hiddenFolders = syncedFolders.filterValues { it in seenIds && it !in visibleFolderIds }.keys
     val (localFiles, localFolders) = scanLocal()
+    val excluded = s.localOnly.intersect(localFiles.keys)
+    if (excluded != s.localOnly) mine { it.copy(localOnly = excluded) }
+    localFiles.keys.removeAll(excluded)
 
     // Folders: a new one on the phone is made in Drive too; one only in Drive stays there, and appears on the phone
     // when a file in it is downloaded. A folder deleted on one side goes once it's empty on the other.
@@ -433,7 +452,7 @@ object Backup {
     val remoteById = remote.entries.associate { (rel, r) -> r.id to rel }
     for ((rel, e) in entries.toMap()) {
       val now = remoteById[e.id]
-      if (now == null || now == rel || rel in remote || now in localFiles || rel !in localFiles || localChanged(rel)) continue
+      if (now == null || now == rel || now in excluded || rel in remote || now in localFiles || rel !in localFiles || localChanged(rel)) continue
       val src = localFiles.getValue(rel).file
       val dest = localFile(now)
       dest.parentFile?.mkdirs()
@@ -477,6 +496,7 @@ object Backup {
       val l = localFiles[rel]
       val r = remote[rel]
       val e = entries[rel]
+      if (rel in excluded) continue
       if (r == null && e != null && !isMissingFromDrive(rel, e.id, seenIds, hiddenFolders)) continue
 
       if (driveOnly[rel] == true) { // deleted from this phone only
@@ -487,20 +507,12 @@ object Backup {
       when {
         l != null && r != null && e != null -> {
           val phoneEdit = localChanged(rel)
-          val driveEdit = r.modified != e.driveModified
+          // Preserve the common revision until explicit replacement, even if both sides change.
+          if (e.separateFrom(r.id, r.modified)) continue
           when {
-            phoneEdit && driveEdit -> { // edited on both sides: keep both versions
-              downloadFromDrive(token, r.id, localFile(conflictName(rel, localFiles.keys)), r.modified)
-              val (id, mod) = uploadToDrive(token, l.file, splitRel(rel).second, r.parent, r.id)
-              record(rel, id, mod, l.file)
-            }
             phoneEdit -> {
               val (id, mod) = uploadToDrive(token, l.file, splitRel(rel).second, r.parent, r.id)
               record(rel, id, mod, l.file)
-            }
-            driveEdit -> {
-              downloadFromDrive(token, r.id, l.file, r.modified)
-              record(rel, r.id, r.modified, localFile(rel))
             }
             parseTime(r.modified) < l.modified - 60_000 -> {
               // Downloaded before dates were kept, so it's dated when it arrived; Drive's older date is when it was made.
@@ -513,9 +525,8 @@ object Backup {
           if (l.size == r.size && (r.md5 == null || r.md5 == md5(l.file))) {
             record(rel, r.id, r.modified, l.file)
           } else {
-            downloadFromDrive(token, r.id, localFile(conflictName(rel, localFiles.keys)), r.modified)
-            val (id, mod) = uploadToDrive(token, l.file, splitRel(rel).second, r.parent, r.id)
-            record(rel, id, mod, l.file)
+            entries[rel] = Synced(r.id, "", l.modified, l.size)
+            save()
           }
         }
         l != null && e != null -> { // deleted in Drive
@@ -585,15 +596,14 @@ object Backup {
     save()
   }
 
-  // "Report.pdf" -> "Report (Drive copy).pdf", "Report (Drive copy 2).pdf", ...
-  private fun conflictName(rel: String, taken: Set<String>): String {
-    val base = rel.replace(Regex("\\.pdf$", RegexOption.IGNORE_CASE), "")
-    var i = 1
-    while (true) {
-      val name = "$base (Drive copy${if (i > 1) " $i" else ""}).pdf"
-      if (name !in taken && !localFile(name).exists()) return name
-      i++
-    }
+  suspend fun trashBoth(path: String) = withContext(Dispatchers.IO) {
+    val rel = relOf(path)
+    val linked = state.entries[rel] ?: throw UserError(tr("files.changed"))
+    val f = (cached() ?: list()).files.firstOrNull { it.id == linked.id && relOfDrive(it) == rel }
+      ?: throw UserError(tr("files.changed"))
+    changeDriveFile(f, null, f.folder)
+    removeFile(path)
+    update { it.copy(localOnly = it.localOnly - rel) }
   }
 
   // ── Account ─────────────────────────────────────────────────────────────
@@ -653,10 +663,89 @@ object Backup {
   private fun relOfDrive(f: DriveFile) = if (f.folder.isNotEmpty()) "${f.folder}/${f.name}" else f.name
 
   /** Whether this Drive file also has its synced copy on this phone. */
-  fun isOnPhone(f: DriveFile) = state.entries.containsKey(relOfDrive(f))
+  fun isOnPhone(f: DriveFile) = state.entries[relOfDrive(f)]?.id == f.id
+  fun localExists(f: DriveFile) = localFile(relOfDrive(f)).exists()
+  fun sourceScan(f: DriveFile): ScanDoc? {
+    val docs = listDocs()
+    return docs.firstOrNull { it.driveId == f.id && it.driveRevision == f.modifiedTime }
+      ?: docs.firstOrNull { it.pdf?.path?.let(::pathOf) == localFile(relOfDrive(f)).path && it.saved != null && it.saved.sig == it.pdf?.fingerprint && isOnPhone(f) && !separate(f) }
+  }
+  fun separate(f: DriveFile) = state.entries[relOfDrive(f)]?.separateFrom(f.id, f.modifiedTime) == true
+
+  private suspend fun <T> change(f: DriveFile, action: suspend (String, String) -> T): T = withContext(Dispatchers.IO) {
+    changes.withLock {
+      val email = state.email ?: throw UserError(tr("files.changed"))
+      if (cached()?.files?.contains(f) != true) throw UserError(tr("files.changed"))
+      withToken(email) { token ->
+        val meta = call(token, "$API/files/${f.id}?fields=modifiedTime,trashed")
+        if (meta.optBoolean("trashed") || meta.getString("modifiedTime") != f.modifiedTime || state.email != email) throw UserError(tr("files.changed"))
+        action(token, email)
+      }
+    }
+  }
+
+  suspend fun downloadExisting(f: DriveFile, replace: Boolean) {
+    change(f) { token, email ->
+      val rel = relOfDrive(f)
+      val original = localFile(rel)
+      val before = original.lastModified() to original.length()
+      val tmp = File.createTempFile("drive-copy-", ".pdf", appContext.cacheDir)
+      try {
+        downloadFromDrive(token, f.id, tmp, f.modifiedTime)
+        synchronized(FileRecovery) {
+          if (state.email != email || !original.isFile || before != (original.lastModified() to original.length())) throw UserError(tr("files.changed"))
+          if (replace) {
+            FileRecovery.replace(original, tmp)
+            original.setLastModified(f.modified)
+            val link = Synced(f.id, f.modifiedTime, original.lastModified(), original.length())
+            update { x -> if (x.email != email) x else x.copy(entries = x.entries + (rel to link), driveOnly = x.driveOnly - rel, localOnly = x.localOnly - rel) }
+          } else {
+            val dest = driveCopyTarget(original)
+            android.system.Os.rename(tmp.path, dest.path)
+            update { x -> if (x.email != email) x else x.copy(localOnly = x.localOnly + relOf(dest.path)) }
+          }
+        }
+      } finally { tmp.delete() }
+    }
+    Store.refreshOnly()
+  }
+
+  suspend fun saveDriveEdit(id: String, revision: String, pdf: File): String {
+    val f = cached()?.files?.firstOrNull { it.id == id && it.modifiedTime == revision } ?: throw UserError(tr("files.changed"))
+    return change(f) { token, email ->
+      val (_, time) = uploadToDrive(token, pdf, f.name, "", id)
+      val edited = f.copy(modifiedTime = time, modified = parseTime(time), size = pdf.length())
+      if (email == state.email) cached()?.let { data -> remember(email, data.copy(files = data.files.map { if (it.id == id) edited else it })) }
+      time
+    }
+  }
+
+  suspend fun changeDriveFile(f: DriveFile, name: String?, folder: String) = change(f) { token, email ->
+    val data = cached() ?: throw UserError(tr("files.changed"))
+    if (name != null && (!validName(name) || name == ".pdf" || data.files.any { it.folder == folder && it.name == name })) throw UserError(tr("files.invalidTarget"))
+    val changed = if (name == null) {
+      trashInDrive(token, f.id)
+      null
+    } else {
+      val parents = if (folder == f.folder) "" else {
+        val root = ensureRoot(token, state.folderId)
+        val ids = driveFolders(token, root) + ("" to root)
+        "&addParents=${ids.getValue(folder)}&removeParents=${ids.getValue(f.folder)}"
+      }
+      val meta = call(token, "$API/files/${f.id}?fields=id,modifiedTime$parents", "PATCH", JSONObject().put("name", name))
+      val time = meta.getString("modifiedTime")
+      f.copy(name = name, folder = folder, modifiedTime = time, modified = parseTime(time))
+    }
+    val rel = relOfDrive(f)
+    if (email == state.email) {
+      update { x -> if (x.email != email || (x.entries[rel]?.id ?: f.id) != f.id) x else x.copy(entries = x.entries - rel,
+        localOnly = if (localExists(f)) x.localOnly + rel else x.localOnly, driveOnly = x.driveOnly - rel) }
+      remember(email, data.copy(files = data.files.filterNot { it.id == f.id } + listOfNotNull(changed)))
+    }
+  }
 
   /** Sync status of a saved file, for the "waiting" cloud in Files. */
-  fun waiting(path: String, name: String) = state.enabled && isPdf(name) && !state.entries.containsKey(relOf(path))
+  fun waiting(path: String, name: String) = state.enabled && isPdf(name) && relOf(path) !in state.localOnly && !state.entries.containsKey(relOf(path))
 
   /**
    * Downloads Drive files onto this phone, into the folder they're in in Drive, and links them so they sync from then
@@ -733,7 +822,7 @@ object Backup {
     val email = state.email?.takeIf { state.enabled } ?: throw UserError("Google Drive sync is off.")
     withToken(email) { token ->
       // Under its id, so same-named files from different folders don't overwrite each other.
-      val dest = File(appContext.cacheDir, "drive/${f.id}/${cleanName(f.name)}")
+      val dest = File(appContext.cacheDir, "drive/${f.id}/${f.modified}/${cleanName(f.name)}")
       // Fetched again when Drive has a newer version, even one of the same size: the copy carries Drive's date.
       val stale = !dest.exists() || dest.length() != f.size || kotlin.math.abs(dest.lastModified() - f.modified) > 1000
       if (stale) downloadFromDrive(token, f.id, dest, f.modifiedTime)
@@ -766,7 +855,7 @@ object Backup {
       relinkFolder(it.path, target.path)
     }
     val move = { rel: String -> splitRel(rel).let { (dir, file) -> if (dir == old) "$name/$file" else rel } }
-    update { x -> if (x.email != email) x else x.copy(entries = x.entries.mapKeys { move(it.key) }, driveOnly = x.driveOnly.mapKeys { move(it.key) }, folders = x.folders.mapKeys { if (it.key == old) name else it.key }) }
+    update { x -> if (x.email != email) x else x.copy(localOnly = x.localOnly.map(move).toSet(), entries = x.entries.mapKeys { move(it.key) }, driveOnly = x.driveOnly.mapKeys { move(it.key) }, folders = x.folders.mapKeys { if (it.key == old) name else it.key }) }
     listing?.let { (e, d) -> remember(e, DriveListing(d.folders.map { if (it == old) name else it }, d.files.map { if (it.folder == old) it.copy(folder = name) else it })) }
     withContext(Dispatchers.Main) { Store.refreshOnly() }
   }

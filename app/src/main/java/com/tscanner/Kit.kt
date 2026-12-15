@@ -746,7 +746,7 @@ fun MenuRow(glyph: Int, title: String, sub: String? = null, color: Color = c.ink
     Spacer(Modifier.size(12.dp))
     Column(Modifier.weight(1f)) {
       T(title, Type.item, color)
-      if (sub != null) T(sub, Type.small, c.sub, maxLines = 2)
+      if (sub != null) T(sub, Type.small, c.sub)
     }
     trailing()
   }

@@ -70,8 +70,10 @@ Saved work lives in three places, shown side by side in the File tab: what the a
 device (Phone), and your own Google Drive. Deleting puts a file in Trash for 30 days, and each document keeps up to
 five earlier versions on the phone.
 
-Drive sync is optional and two-way. It uses the `drive.file` scope, so the app can only ever see the folder it created,
-never the rest of your Drive. Turning it off in Pengaturan does not touch what is already there.
+Drive sync is optional. The Drive tab lists PDFs in T-Scanner's folder using the `drive.file` scope.
+When a Drive PDF changes, the phone keeps its current version. In the file menu choose **Unduh ke Tersimpan**
+to save a separate local copy or replace the local PDF and resume syncing it. **Hanya di Drive** includes files
+inside subfolders without a linked copy on this device. Turning sync off leaves files in Drive.
 
 ## Language and appearance
 

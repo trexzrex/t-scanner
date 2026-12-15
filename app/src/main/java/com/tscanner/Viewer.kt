@@ -80,7 +80,7 @@ import java.io.File
 // text you can select and copy, search with highlights, links, a fast-scroll page indicator, page thumbnails and
 // jump-to-page. The file is parsed in a sandboxed process, so a broken PDF can't take the app down with it.
 
-@Serializable data class ViewerRoute(val path: String, val name: String)
+@Serializable data class ViewerRoute(val path: String, val name: String, val driveId: String? = null, val revision: String = "", val edit: Boolean = false)
 
 object Viewer {
   /** Jetpack PDF needs Android 12 with the PDF system module at version 13+ (shipped through Play system updates). */
@@ -99,7 +99,8 @@ private class Match(val first: PdfRect, val all: List<PdfRect>)
 
 @OptIn(ExperimentalPdfApi::class)
 @Composable
-fun PdfViewerScreen(path: String, name: String) {
+fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revision: String = "", edit: Boolean = false) {
+  var remoteRevision by remember { mutableStateOf(revision) }
   val nav = LocalNav.current
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -168,7 +169,7 @@ fun PdfViewerScreen(path: String, name: String) {
   val page = (state.firstVisiblePage + 1).coerceIn(1, maxOf(1, pages))
 
   // Markup: marks collect on screen, then Save writes them into the PDF (this file if it's in Files, else a copy there).
-  var marking by remember { mutableStateOf(false) }
+  var marking by remember { mutableStateOf(edit) }
   val marks = remember { mutableStateListOf<Mark>() }
   var pen by remember { mutableStateOf(false) }
   var ink by remember { mutableIntStateOf(INKS[1]) }
@@ -222,7 +223,12 @@ fun PdfViewerScreen(path: String, name: String) {
           val file = File(path)
           val tmp = File.createTempFile("marked-", ".pdf", appContext.cacheDir)
           try {
-            if (inFiles(path)) {
+            if (driveId != null) {
+              writeMarks(file, sourcePassword, additions, tmp, removed)
+              remoteRevision = Backup.saveDriveEdit(driveId, remoteRevision, tmp)
+              android.system.Os.rename(tmp.path, file.path)
+              null
+            } else if (inFiles(path)) {
               synchronized(FileRecovery) {
                 writeMarks(file, sourcePassword, additions, tmp, removed)
                 val linkedScan = linkedScanForReplacement(file)
@@ -240,7 +246,7 @@ fun PdfViewerScreen(path: String, name: String) {
         }
         stopMarking()
         if (copy == null) {
-          Store.changed()
+          if (driveId == null) Store.changed()
           rev++
         } else {
           nav.replaceViewer(copy.path, copy.name)
@@ -263,7 +269,7 @@ fun PdfViewerScreen(path: String, name: String) {
           IconBtn(I.close, label = "Close markup", enabled = !saving, onClick = closeMarkup)
           T(if (editCount == 0) "Mark up" else plural(editCount, "change"), Type.bold, c.ink, Modifier.weight(1f).padding(horizontal = 4.dp), maxLines = 1)
           IconBtn(I.undo, label = "Undo new mark", enabled = marks.isNotEmpty() && !saving) { marks.removeAt(marks.lastIndex) }
-          Btn("Save", icon = I.check, busy = saving, enabled = editCount > 0, height = 40.dp, onClick = saveMarks)
+          Btn(if (driveId == null) tr("files.save") else tr("files.driveSave"), icon = I.check, busy = saving, enabled = editCount > 0, height = 40.dp, onClick = saveMarks)
         } else if (bar == 1) {
           IconBtn(I.arrowLeft, label = "Close search") { searching = false; query = "" }
           Field(query, { query = it }, Modifier.weight(1f), "Search in this PDF", focus = searchFocus)

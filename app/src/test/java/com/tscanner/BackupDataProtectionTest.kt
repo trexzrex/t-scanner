@@ -9,6 +9,20 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class BackupDataProtectionTest {
+  @Test fun downloadCopyNeverReusesOriginalOrAnEarlierCopy() {
+    val file = temp.newFile("Notes.pdf")
+    assertEquals("Notes (Drive).pdf", driveCopyTarget(file).name)
+    temp.newFile("Notes (Drive).pdf")
+    assertEquals("Notes (Drive 2).pdf", driveCopyTarget(file).name)
+  }
+
+  @Test fun editedRemoteStaysIndependentAcrossRepeatedSyncs() {
+    val link = Synced("id", "old", 1, 5)
+    assertFalse(link.separateFrom("id", "old"))
+    assertTrue(link.separateFrom("id", "new"))
+    assertTrue(link.separateFrom("other", "old"))
+    assertFalse(link.copy(driveModified = "new").separateFrom("id", "new"))
+  }
   @get:Rule val temp = TemporaryFolder()
 
   @Test fun syncKeepsFolderWithNonPdfContent() {

@@ -173,7 +173,7 @@ fun Review(
           ) {
             if (!ready) Spinner(ScanUi.onAccent, 16.dp) else Icon(I.filePdfBox, 18.dp, ScanUi.onAccent)
             Spacer(Modifier.size(6.dp))
-            T(if (doc.pdf != null) "Update PDF" else "Save PDF", Type.bold, ScanUi.onAccent)
+            T(if (doc.driveId != null) tr("files.driveSave") else if (doc.pdf != null) "Update PDF" else "Save PDF", Type.bold, ScanUi.onAccent)
           }
         }
       }
@@ -264,7 +264,7 @@ fun Review(
       "table" -> listOf(Triple(I.fileExcelOutline, "Save as Excel", "excel"))
       else -> emptyList()
     }
-    if (quickJobs.isNotEmpty()) {
+    if (quickJobs.isNotEmpty() && doc.driveId == null) {
       Row(Modifier.fillMaxWidth().background(ScanUi.panel).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         quickJobs.forEach { (glyph, label, what) ->
           val running = exportingQuick.value == what

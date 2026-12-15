@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -129,7 +132,7 @@ fun FilesTab() {
 
   val newFolder = { prompt = PromptSpec(tr("files.newFolder"), tr("files.folderHint"), tr("files.folderName"), "", tr("files.create")) { createFolder(it) } }
   val deleteFile = { f: Saved ->
-    if (Backup.hasDriveCopies(listOf(f.path))) deleteChoice = DeleteChoice(tr("files.deleteFileTitle"), "\"${f.name}\"", listOf(f.path)) { removeFile(f.path) }
+    if (Backup.hasDriveCopies(listOf(f.path))) deleteChoice = DeleteChoice(tr("files.deleteFileTitle"), "\"${f.name}\"", listOf(f.path), { Backup.trashBoth(f.path) }) { removeFile(f.path) }
     else confirm = ConfirmSpec(tr("files.toTrashTitle"), tr("files.toTrashBody", f.name)) { recover { withContext(Dispatchers.IO) { removeFile(f.path) } } }
   }
   val deleteFolder = { f: Folder, count: Int ->
@@ -273,11 +276,12 @@ fun FilesTab() {
   }
 
   menu?.let { m ->
-    ModalBottomSheet({ menu = null }, containerColor = c.surface) {
-      Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 18.dp).navigationBarsPadding()) {
+    ModalBottomSheet({ menu = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface) {
+      Column(Modifier.padding(horizontal = 14.dp).navigationBarsPadding()) {
         val title = when (m) { is Menu.OfFile -> m.f.name; is Menu.OfFolder -> m.f.name }
         T(title, Type.bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), maxLines = 1)
         val pick = { run: () -> Unit -> { menu = null; run() } }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
         when (m) {
           is Menu.OfFile -> {
             val f = m.f
@@ -292,15 +296,20 @@ fun FilesTab() {
               prompt = PromptSpec(tr("files.renameFile"), tr("files.renameBody", f.name), tr("files.fileName"), stem(f.name), tr("files.save")) { name -> recover { withContext(Dispatchers.IO) { relinkPdf(f.path, renameFile(f, name)) } } }
             })
             MenuRow(I.folderMoveOutline, tr("files.move"), onClick = pick { moving = f })
-            MenuRow(I.deleteOutline, tr("files.delete"), color = c.accent, onClick = pick { deleteFile(f) })
           }
           is Menu.OfFolder -> {
             MenuRow(I.pencilOutline, tr("files.rename"), onClick = pick {
               prompt = PromptSpec(tr("files.renameFolder"), tr("files.renameBody", m.f.name), tr("files.folderName"), m.f.name, tr("files.save")) { name -> recover { withContext(Dispatchers.IO) { renameFolder(m.f.path, name) } } }
             })
-            MenuRow(I.deleteOutline, tr("files.delete"), color = c.accent, onClick = pick { deleteFolder(m.f, m.count) })
           }
         }
+        }
+        MenuRow(I.deleteOutline, tr("files.delete"), color = fileDeleteColor, onClick = pick {
+          when (m) {
+            is Menu.OfFile -> deleteFile(m.f)
+            is Menu.OfFolder -> deleteFolder(m.f, m.count)
+          }
+        })
       }
     }
   }
@@ -310,22 +319,19 @@ fun FilesTab() {
 
   deleteChoice?.let { d ->
     AppDialog({ deleteChoice = null }, d.title, tr("files.alsoInDrive", d.what)) {
-      Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Btn(tr("files.trashLocal"), Modifier.fillMaxWidth(), I.cellphoneRemove, BtnKind.Secondary) {
+      Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        MenuRow(I.cellphoneRemove, tr("files.trashLocal"), tr("files.keepRemote")) {
           deleteChoice = null
           recover {
             Backup.keepInDriveOnly(d.paths)
             withContext(Dispatchers.IO) { d.remove() }
           }
         }
-        Btn(tr("files.trashBoth"), Modifier.fillMaxWidth(), I.deleteOutline, BtnKind.Danger) {
+        MenuRow(I.deleteOutline, tr("files.trashBoth"), tr("files.removeBoth"), fileDeleteColor) {
           deleteChoice = null
           recover { withContext(Dispatchers.IO) { (d.removeBoth ?: d.remove)() } }
         }
-        T(
-          tr("files.trashBothBody"),
-          Type.small, c.sub, align = TextAlign.Center,
-        )
+        Btn(tr("files.cancel"), Modifier.fillMaxWidth(), kind = BtnKind.Secondary) { deleteChoice = null }
       }
     }
   }
@@ -361,6 +367,7 @@ fun FilesTab() {
   exporting?.let { (pdf, word) -> ExportDialog(pdf, word) { exporting = null } }
 }
 
+internal val fileDeleteColor: Color @Composable get() = if (c.surface.red > .5f) Color(0xFFB42329) else Color(0xFFFF9292)
 private val FOLDER_CARD = 128.dp
 
 @Composable
@@ -460,6 +467,12 @@ private fun ColumnScope.DriveFiles(query: String, folder: String?, onOpenFolder:
   var picked by remember { mutableStateOf<Set<String>?>(null) } // selected file ids; null when not selecting
   var downloading by remember { mutableStateOf("") }
   var folderMenu by remember { mutableStateOf<String?>(null) }
+  var fileMenu by remember(state.email) { mutableStateOf<DriveFile?>(null) }
+  var collision by remember(state.email) { mutableStateOf<DriveFile?>(null) }
+  var renameFile by remember(state.email) { mutableStateOf<DriveFile?>(null) }
+  var moveFile by remember(state.email) { mutableStateOf<DriveFile?>(null) }
+  var deleteFile by remember(state.email) { mutableStateOf<DriveFile?>(null) }
+  var exportFile by remember { mutableStateOf<Pair<Saved, Boolean>?>(null) }
   var renaming by remember { mutableStateOf<String?>(null) }
   var deleting by remember { mutableStateOf<String?>(null) }
   val data = Backup.cached()
@@ -509,6 +522,10 @@ private fun ColumnScope.DriveFiles(query: String, folder: String?, onOpenFolder:
     }
     Unit
   }
+  val openDrive = { f: DriveFile -> act(f) {
+    val pdf = Backup.fetch(f)
+    if (Viewer.supported) nav.editDrive(pdf.path, f, edit = false) else openFile(pdf.path, pdf.name)
+  } }
   val toggle = { ids: List<String>, on: Boolean ->
     val next = (picked ?: emptySet()).toMutableSet().apply { if (on) addAll(ids) else removeAll(ids.toSet()) }
     picked = next.ifEmpty { null } // unticking the last one leaves selection
@@ -539,7 +556,7 @@ private fun ColumnScope.DriveFiles(query: String, folder: String?, onOpenFolder:
   val needle = query.trim().lowercase()
   // Searching looks everywhere (inside this folder when one is open); otherwise show just this level.
   val matches = if (needle.isNotEmpty()) all.filter { (folder == null || it.folder == folder) && "${it.folder}/${it.name}".lowercase().contains(needle) }
-  else all.filter { it.folder == (folder ?: "") }
+  else if (folder == null && filter != DriveFilter.All) all else all.filter { it.folder == (folder ?: "") }
   val shown = matches.filter {
     when (filter) {
       DriveFilter.All -> true
@@ -561,7 +578,9 @@ private fun ColumnScope.DriveFiles(query: String, folder: String?, onOpenFolder:
   when {
     data == null && problem.isEmpty() -> Spinner(c.accent, modifier = Modifier.padding(top = 40.dp).align(Alignment.CenterHorizontally))
     folders.isEmpty() && shown.isEmpty() && filter != DriveFilter.All && data != null -> T(
-      tr("files.noneHere", filterLabel(filter.label).lowercase()), Type.body, c.sub, Modifier.fillMaxWidth().padding(top = 28.dp), align = TextAlign.Center,
+      if (needle.isNotEmpty()) tr("files.driveNoMatch", query.trim())
+      else if (filter == DriveFilter.DriveOnly && matches.isNotEmpty()) tr("files.noRemoteOnly")
+      else tr("files.noneHere", filterLabel(filter.label).lowercase()), Type.body, c.sub, Modifier.fillMaxWidth().padding(top = 28.dp), align = TextAlign.Center,
     )
     folders.isNotEmpty() || shown.isNotEmpty() -> {
       if (folders.isNotEmpty()) {
@@ -589,15 +608,14 @@ private fun ColumnScope.DriveFiles(query: String, folder: String?, onOpenFolder:
             ListRow(
               stem(f.name), first = i == 0, marquee = true,
               lead = { if (picked != null) CheckMark(on) else DocGlyph() },
-              subtitle = "${if (needle.isNotEmpty() && f.folder.isNotEmpty()) "${f.folder} · " else ""}${fmtSize(f.size)} · ${fmtTime(f.modified)}${if (here) tr("files.onPhoneTag") else ""}",
-              onClick = if (picked != null) ({ toggle(listOf(f.id), !on) }) else if (busyId.isNotEmpty()) null else ({ act(f) { Backup.fetch(f).let { openFile(it.path, it.name) } } }),
+              subtitle = listOfNotNull(if (Backup.separate(f)) tr("files.separate") else null, f.folder.takeIf { folder == null && it.isNotEmpty() }, fmtSize(f.size), fmtTime(f.modified)).joinToString(" · ") + if (here) tr("files.onPhoneTag") else "",
+              onClick = if (picked != null) ({ toggle(listOf(f.id), !on) }) else if (busyId.isNotEmpty()) null else ({ openDrive(f) }),
               onLongClick = { if (downloading.isEmpty()) toggle(listOf(f.id), !on) },
             ) {
               if (picked == null) {
                 if (busyId == f.id) Spinner(c.accent, modifier = Modifier.padding(horizontal = 10.dp))
                 else {
-                  if (!here) IconBtn(I.downloadOutline, label = tr("files.download")) { if (downloading.isEmpty()) download(listOf(f)) }
-                  IconBtn(I.shareVariantOutline, label = tr("files.share")) { act(f) { Backup.fetch(f).let { share(it.path, it.name) } } }
+                  IconBtn(I.dotsVertical, label = tr("files.more")) { if (busyId.isEmpty() && downloading.isEmpty()) fileMenu = f }
                 }
               }
             }
@@ -609,6 +627,83 @@ private fun ColumnScope.DriveFiles(query: String, folder: String?, onOpenFolder:
       if (needle.isNotEmpty()) tr("files.driveNoMatch", query.trim()) else if (folder != null) tr("files.driveFolderEmpty") else tr("files.driveEmpty"),
       Type.body, c.sub, Modifier.fillMaxWidth().padding(top = 40.dp), align = TextAlign.Center,
     )
+  }
+  fileMenu?.let { f ->
+    var scan by remember(f) { mutableStateOf<ScanDoc?>(null) }
+    LaunchedEffect(f) { scan = withContext(Dispatchers.IO) { Backup.sourceScan(f) } }
+    ModalBottomSheet({ fileMenu = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface) {
+      Column(Modifier.padding(horizontal = 14.dp).navigationBarsPadding()) {
+        T(f.name, Type.bold, modifier = Modifier.padding(10.dp), maxLines = 2)
+        val pick = { run: () -> Unit -> { fileMenu = null; run() } }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+          MenuRow(I.fileDocumentEditOutline, tr("files.open"), onClick = pick { openDrive(f) })
+          scan?.let { source ->
+            MenuRow(I.fileDocumentEditOutline, tr("files.editScan"), onClick = pick {
+              act(f) {
+                val id = if (source.driveId != null) source.id else withContext(Dispatchers.IO) {
+                  forkDriveScan(source, File(Backup.fetch(f).path), f)
+                }
+                nav.scan(id)
+              }
+            })
+          }
+          if (Viewer.supported) MenuRow(I.pencilOutline, tr("files.driveEdit"), onClick = pick {
+            act(f) { nav.editDrive(Backup.fetch(f).path, f) }
+          })
+          MenuRow(I.downloadOutline, tr("files.downloadSaved"), onClick = pick {
+            if (Backup.localExists(f)) collision = f else download(listOf(f))
+          })
+          MenuRow(I.shareVariantOutline, tr("files.share"), onClick = pick { act(f) { Backup.fetch(f).let { share(it.path, it.name) } } })
+          for (word in listOf(true, false)) MenuRow(if (word) I.fileWordOutline else I.fileImageOutline, tr(if (word) "files.saveWord" else "files.saveJpeg"), onClick = pick {
+            act(f) { exportFile = Saved(f.name, Backup.fetch(f).path, f.size, f.modified) to word }
+          })
+          MenuRow(I.pencilOutline, tr("files.rename"), onClick = pick { renameFile = f })
+          MenuRow(I.folderMoveOutline, tr("files.move"), onClick = pick { moveFile = f })
+        }
+        MenuRow(I.deleteOutline, tr("files.remoteDelete"), color = fileDeleteColor, onClick = pick { deleteFile = f })
+      }
+    }
+  }
+  exportFile?.let { (pdf, word) -> ExportDialog(pdf, word) { exportFile = null } }
+  collision?.let { f ->
+    AppDialog({ collision = null }, tr("files.copyTitle"), f.name) {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        MenuRow(I.downloadOutline, tr("files.copyNew"), tr("files.copyHint")) {
+          collision = null
+          act(f) { Backup.downloadExisting(f, replace = false) }
+        }
+        MenuRow(I.restore, tr("files.replaceOld"), tr("files.replaceHint"), fileDeleteColor) {
+          collision = null
+          act(f) { Backup.downloadExisting(f, replace = true) }
+        }
+        Btn(tr("files.cancel"), Modifier.fillMaxWidth(), kind = BtnKind.Secondary) { collision = null }
+      }
+    }
+  }
+  renameFile?.let { f ->
+    PromptDialog(tr("files.renameFile"), stem(f.name), tr("files.renameBody", f.name), tr("files.fileName"), tr("files.save"), onClose = { renameFile = null }, onSubmit = { typed ->
+      act(f) { Backup.changeDriveFile(f, cleanName(typed.trim()).removeSuffix(".pdf") + ".pdf", f.folder) }
+    })
+  }
+  moveFile?.let { f ->
+    AppDialog({ moveFile = null }, tr("files.move"), f.name) {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        val targets = (listOf("") + data?.folders.orEmpty()) - f.folder
+        if (targets.isEmpty()) T(tr("files.noFolders"), Type.small, c.sub)
+        targets.forEach { dest ->
+          MenuRow(I.folderOutline, dest.ifEmpty { tr("files.allRoot") }) {
+            moveFile = null
+            act(f) { Backup.changeDriveFile(f, f.name, dest) }
+          }
+        }
+      }
+    }
+  }
+  deleteFile?.let { f ->
+    ConfirmDialog(tr("files.remoteDelete"), tr("files.remoteBody", f.name), tr("files.delete"), danger = true, onDismiss = { deleteFile = null }) {
+      deleteFile = null
+      act(f) { Backup.changeDriveFile(f, null, f.folder) }
+    }
   }
   val folderAct = { name: String, fn: suspend () -> Unit ->
     scope.launch {
@@ -622,7 +717,7 @@ private fun ColumnScope.DriveFiles(query: String, folder: String?, onOpenFolder:
   folderMenu?.let { name ->
     val inside = all.filter { it.folder == name }
     val toGet = inside.filter { !Backup.isOnPhone(it) }
-    ModalBottomSheet({ folderMenu = null }, containerColor = c.surface) {
+    ModalBottomSheet({ folderMenu = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface) {
       Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 18.dp).navigationBarsPadding()) {
         T(name, Type.bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), maxLines = 1)
         val pick = { run: () -> Unit -> { folderMenu = null; run() } }
@@ -632,7 +727,7 @@ private fun ColumnScope.DriveFiles(query: String, folder: String?, onOpenFolder:
           onClick = pick { if (downloading.isEmpty()) download(toGet) },
         )
         MenuRow(I.pencilOutline, tr("files.rename"), onClick = pick { renaming = name })
-        MenuRow(I.deleteOutline, tr("files.delete"), color = c.accent, onClick = pick { deleting = name })
+        MenuRow(I.deleteOutline, tr("files.delete"), color = fileDeleteColor, onClick = pick { deleting = name })
       }
     }
   }

@@ -26,6 +26,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -208,7 +209,7 @@ fun Scanner(id: String?) {
       if (doc.saved != null) tr("scan.saveBodyEdited") else tr("scan.saveBody", doc.pages.size),
     ) {
       Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (doc.pages.isNotEmpty()) Btn(if (doc.saved != null) tr("scan.updatePdf") else tr("scan.savePdf"), Modifier.fillMaxWidth(), I.filePdfBox, busy = saving) {
+        if (doc.pages.isNotEmpty()) Btn(if (doc.driveId != null) tr("files.driveSave") else if (doc.saved != null) tr("scan.updatePdf") else tr("scan.savePdf"), Modifier.fillMaxWidth(), I.filePdfBox, busy = saving) {
           scope.launch { saving = true; save(); saving = false; asking = false }
         }
         Btn(tr("scan.keepDraft"), Modifier.fillMaxWidth(), I.contentSaveOutline, BtnKind.Secondary) { saveDoc(doc); asking = false; back() }
@@ -884,43 +885,92 @@ private fun BookSpreadReview(photo: Photo, busy: Boolean, error: String, onDisca
   }
   val source = bitmap
   val image = remember(source) { source?.asImageBitmap() }
-  val layout by androidx.compose.runtime.key(source, divider, fitPage, rotation) {
-    produceState<BookLayout?>(null) {
-      if (source != null && split != null && source.width > source.height) {
-        if (fitPage) kotlinx.coroutines.delay(150)
-        value = withContext(Dispatchers.Default) { previewBook(source, divider, rotation, fitPage) }
-      }
+  var frame by remember(source, fitPage) { mutableStateOf<List<Float>?>(null) }
+  LaunchedEffect(source, fitPage) {
+    if (source == null || split == null) return@LaunchedEffect
+    val (points, spine) = withContext(Dispatchers.Default) {
+      val found = if (fitPage) runCatching { DocVision.detectBitmap(source)?.map { it.toFloat().coerceIn(0f, 1f) } }.getOrNull() else null
+      val p = found?.takeIf { validBook(it) && it[2]-it[0] > .5f && it[4]-it[6] > .5f } ?: fullBook
+      val flat = rectifyBook(source, p)
+      try { p to detectSpine(flat) } finally { if (flat !== source) flat.recycle() }
+    }
+    divider = spine
+    frame = points
+  }
+  val points = frame
+  val flat by produceState<Pair<List<Float>, android.graphics.Bitmap>?>(null, source, points) {
+    if (source == null || points == null) value = null else {
+      kotlinx.coroutines.delay(45)
+      value = points to withContext(Dispatchers.Default) { rectifyBook(source, points) }
     }
   }
-  val confirmed = layout
+  val preview = remember(flat) { flat?.second?.asImageBitmap() }
+  val confirmed = points?.takeIf { it == flat?.first }?.let { BookLayout(divider, rotation, listOf(null, null), it) }
   Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
       T(tr("scan.splitSpread"), Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f))
-      Tap(I.rotateRight, tr("scan.rotateSpread")) { if (!busy) rotation = (rotation + 90) % 360 }
+      Row(Modifier.tap(enabled = !busy) { rotation = (rotation + 90) % 360 }.background(ScanUi.raised, CircleShape).padding(12.dp, 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(I.rotateRight, 20.dp, ScanUi.accent)
+        T(tr("scan.rotateSpread"), Type.med, ScanUi.text, Modifier.padding(start = 6.dp))
+      }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
       val ratio = width.toFloat() / height
-      val imageWidth = minOf(maxWidth, maxHeight * ratio)
+      val imageWidth = minOf(maxWidth, maxHeight * ratio).coerceAtLeast(1.dp)
       Box(Modifier.size(imageWidth, imageWidth / ratio).clip(RoundedCornerShape(Radius.control)).background(ScanUi.panel)) {
         image?.let { Image(it, tr("scan.spreadImage"), Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
-        if (split != null && image != null) Canvas(Modifier.fillMaxSize()) {
-          val x = size.width * split / width
-          drawLine(ScanUi.scrim, Offset(x, 0f), Offset(x, size.height), 5.dp.toPx())
-          drawLine(ScanUi.accent, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+        if (points != null && split != null) Canvas(Modifier.fillMaxSize().pointerInput(source, busy, fitPage) {
+          if (busy) return@pointerInput
+          var selected = -1
+          detectDragGestures(onDragStart = { pos ->
+            val p = frame ?: return@detectDragGestures
+            val handles = bookHandles(p, divider, size.width.toFloat(), size.height.toFloat())
+            selected = handles.indices.minBy { (handles[it]-pos).getDistance() }
+            if (selected >= 8 || (handles[selected]-pos).getDistance() > 30.dp.toPx()) selected = 8
+          }) { change, delta ->
+            change.consume()
+            val p = frame?.toMutableList() ?: return@detectDragGestures
+            if (selected == 8) {
+              val touch = floatArrayOf(change.position.x/size.width, change.position.y/size.height)
+              val transform = android.graphics.Matrix()
+              if (transform.setPolyToPoly(p.toFloatArray(), 0, fullBook.toFloatArray(), 0, 4)) {
+                transform.mapPoints(touch)
+                if (touch[0].isFinite()) divider = touch[0].coerceIn(bookDividerRange)
+              }
+            } else if (selected >= 0) {
+              val indices = if (selected < 4) listOf(selected) else listOf(selected-4, (selected-3)%4)
+              for (i in indices) {
+                if (selected < 4 || selected%2 == 1) p[2*i] = (p[2*i]+delta.x/size.width).coerceIn(0f,1f)
+                if (selected < 4 || selected%2 == 0) p[2*i+1] = (p[2*i+1]+delta.y/size.height).coerceIn(0f,1f)
+              }
+              if (validBook(p)) frame = p
+            }
+          }
+        }) {
+          val h = bookHandles(points, divider, size.width, size.height)
+          val top = h[9]
+          val bottom = h[10]
+          for (i in 0..3) drawLine(ScanUi.accent, h[i], h[(i+1)%4], 3.dp.toPx())
+          drawLine(ScanUi.scrim, top, bottom, 5.dp.toPx())
+          drawLine(ScanUi.accent, top, bottom, 2.dp.toPx())
+          h.take(9).forEachIndexed { i, pos ->
+            drawCircle(ScanUi.accent, (if (i in 4..7) 6 else 10).dp.toPx(), pos)
+            drawCircle(Color.White, 3.dp.toPx(), pos)
+          }
         }
       }
     }
     if (split != null) {
       T(tr("scan.pagePreview"), Type.small, ScanUi.dim, Modifier.padding(vertical = 4.dp))
       Box(Modifier.fillMaxWidth().weight(.72f).background(ScanUi.panel, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        if (confirmed != null && image != null) {
+        if (confirmed != null && preview != null) {
           Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            confirmed.areas(image.width, image.height).forEach { area ->
+            confirmed.areas(preview.width, preview.height).forEach { area ->
               Canvas(Modifier.weight(1f).fillMaxSize()) {
                 val scale = minOf(size.width / area.width, size.height / area.height)
                 val w = (area.width * scale).roundToInt().coerceAtLeast(1)
                 val h = (area.height * scale).roundToInt().coerceAtLeast(1)
-                drawImage(image, srcOffset = IntOffset(area.x, area.y), srcSize = IntSize(area.width, area.height),
+                drawImage(preview, srcOffset = IntOffset(area.x, area.y), srcSize = IntSize(area.width, area.height),
                   dstOffset = IntOffset((size.width.toInt()-w)/2, (size.height.toInt()-h)/2), dstSize = IntSize(w, h))
               }
             }
@@ -955,9 +1005,22 @@ private fun BookSpreadReview(photo: Photo, busy: Boolean, error: String, onDisca
           .border(1.dp, ScanUi.raised, CircleShape),
         contentAlignment = Alignment.Center,
       ) { T(tr("scan.retakeSpread"), Type.button, if (busy) ScanUi.dim else ScanUi.text) }
-      Btn(tr("scan.addPages", 2), Modifier.weight(1f), kind = BtnKind.Accent, enabled = confirmed != null && !busy, busy = busy) { confirmed?.let(onAdd) }
+      Box(Modifier.weight(1.35f).height(52.dp).tap(enabled = confirmed != null && !busy, shape = CircleShape) { confirmed?.let(onAdd) }
+        .background(if (confirmed == null) ScanUi.raised else ScanUi.accent, CircleShape), contentAlignment = Alignment.Center) {
+        if (busy) Spinner(ScanUi.onAccent) else T(tr("scan.addPages", 2), Type.button.copy(fontSize = 14.sp), if (confirmed == null) ScanUi.dim else ScanUi.onAccent, align = TextAlign.Center)
+      }
     }
   }
+}
+
+private fun bookHandles(p: List<Float>, divider: Float, w: Float, h: Float): List<Offset> {
+  val corners = List(4) { Offset(p[it*2]*w, p[it*2+1]*h) }
+  val edges = List(4) { (corners[it]+corners[(it+1)%4])*.5f }
+  val transform = android.graphics.Matrix()
+  transform.setPolyToPoly(fullBook.toFloatArray(), 0, FloatArray(8) { p[it] * if (it%2 == 0) w else h }, 0, 4)
+  val split = floatArrayOf(divider, .5f, divider, 0f, divider, 1f)
+  transform.mapPoints(split)
+  return corners + edges + List(3) { Offset(split[2*it], split[2*it+1]) }
 }
 
 @Composable
