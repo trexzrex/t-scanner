@@ -197,6 +197,13 @@ fun FilesTab() {
     } else {
       LargeTitle(tr("files.title"), when (place) { Place.Drive -> tr("files.driveSync"); Place.Phone -> tr("files.pdfsOnPhone"); Place.Saved -> subtitle })
     }
+    if (place == Place.Saved) {
+      T(tr(if (Documents.busy) "documents.busy" else "documents.auto"), Type.body, c.sub, Modifier.padding(vertical = 10.dp))
+      if (Documents.failed) {
+        T(tr("documents.failed"), Type.body, c.sub, Modifier.padding(bottom = 8.dp))
+        Btn(tr("documents.retry"), Modifier.fillMaxWidth(), kind = BtnKind.Secondary, busy = Documents.busy) { Documents.retry() }
+      }
+    }
 
     // Saved / Phone / Google Drive, only at the top level: inside a folder the subtitle already says which side it is.
     if (folderName == null) {
@@ -287,6 +294,15 @@ fun FilesTab() {
             val f = m.f
             scans[f.path]?.let { id -> MenuRow(I.fileDocumentEditOutline, tr("files.editScan"), onClick = pick { nav.scan(id) }) }
             MenuRow(I.shareVariantOutline, tr("files.share"), onClick = pick { share(f.path, f.name) })
+            MenuRow(I.downloadOutline, tr("files.saveToDevice"), tr("files.pickFolder"), onClick = pick {
+              scope.launch {
+                try {
+                  val location = saveToDevice(f)
+                  android.widget.Toast.makeText(appContext, tr("files.savedTo", location), android.widget.Toast.LENGTH_LONG).show()
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { android.widget.Toast.makeText(appContext, e.message ?: tr("documents.unavailable"), android.widget.Toast.LENGTH_LONG).show() }
+              }
+            })
             if (kindOf(f.name) == DocKind.Pdf) {
               MenuRow(I.history, tr("files.versionHistory"), onClick = pick { historyPath = f.path })
               MenuRow(I.fileWordOutline, tr("files.saveWord"), onClick = pick { exporting = f to true })

@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -155,6 +154,7 @@ fun adoptTemp(tmp: File, base: String, ext: String, folder: String? = null): Sav
   val f = freeFile(base, ext, folder?.let(::File) ?: rootFolder())
   if (!tmp.renameTo(f)) { tmp.copyTo(f); tmp.delete() }
   Store.changed()
+  Documents.enqueue(f)
   f.toSaved()
 }
 
@@ -363,27 +363,15 @@ fun mimeOfPicked(path: String): String? = try {
   null
 }
 
-/**
- * Copies a saved file to a folder the user picks (Downloads, an SD card…). Returns that folder's name, or "" if the
- * picker was closed. Android adds " (1)" itself when the name is taken there.
- */
-suspend fun saveToDevice(f: Saved): String {
-  val tree = awaitResult(ActivityResultContracts.OpenDocumentTree(), null) ?: return ""
-  val cr = appContext.contentResolver
-  val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-  withContext(Dispatchers.IO) {
-    val doc = DocumentsContract.createDocument(cr, parent, mimeOf(f.name), f.name) ?: error("Couldn't save there. Pick another folder.")
-    cr.openOutputStream(doc)?.use { out -> File(f.path).inputStream().use { it.copyTo(out) } }
-  }
-  return Uri.decode(tree.toString()).split('/', ':').lastOrNull { it.isNotEmpty() } ?: "your folder" // …/tree/primary:Download -> Download
-}
+/** Copies directly to public Documents/T-Scanner, keeping the private original. */
+suspend fun saveToDevice(f: Saved): String = Documents.save(File(f.path))
 
 /** Save as Word doc / Save as JPEG: converted, then moved in next to the PDF (not synced: Drive sync is PDFs only). */
 fun exportAs(pdf: Saved, toWord: Boolean): Saved {
   val tmp = if (toWord) pdfToDocx(pdf.path) else pdfToJpeg(pdf.path)
   try {
     return synchronized(FileRecovery) {
-      val dir = File(pdf.path).parentFile?.takeIf { it.isDirectory && File(pdf.path).isFile }
+      val dir = File(pdf.path).parentFile?.takeIf { it.isDirectory && File(pdf.path).isFile && inFiles(pdf.path) }
       adoptTemp(tmp, pdf.name.replace(Regex("\\.pdf$", RegexOption.IGNORE_CASE), ""), tmp.extension, dir?.path)
     }
   } finally {

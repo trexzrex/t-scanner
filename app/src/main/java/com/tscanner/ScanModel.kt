@@ -258,6 +258,7 @@ suspend fun exportPdf(doc: ScanDoc): ScanDoc = withContext(Dispatchers.IO) {
       val old = ownedPdf(stored.pdf)
       val file = if (old == null) adoptTemp(tmp, doc.name, "pdf") else {
         FileRecovery.replace(old, tmp)
+        Documents.enqueue(old)
         Store.changed()
         Saved(old.name, old.path, old.length(), old.lastModified())
       }

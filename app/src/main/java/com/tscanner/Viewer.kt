@@ -234,6 +234,7 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
                 val linkedScan = linkedScanForReplacement(file)
                 FileRecovery.replace(file, tmp)
                 refreshScanPdfFingerprint(linkedScan, file)
+                Documents.enqueue(file)
               }
               null
             } else {

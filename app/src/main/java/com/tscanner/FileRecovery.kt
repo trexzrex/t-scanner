@@ -102,6 +102,7 @@ internal object FileRecovery {
     check(!target.exists() && !to.exists()) { "A file or its history already uses that name." }
     if (!from.exists()) {
       moveNew(source, target)
+      Documents.moved(source, target)
       return
     }
     to.parentFile?.mkdirs()
@@ -112,6 +113,7 @@ internal object FileRecovery {
       Os.rename(to.path, from.path)
       throw e
     }
+    Documents.moved(source, target)
   }
 
   @Synchronized
@@ -187,6 +189,7 @@ internal object FileRecovery {
       version.copyTo(temp, overwrite = true)
       replace(file, temp, version)
       refreshScanPdfFingerprint(linkedScan, file)
+      Documents.enqueue(file)
     } finally {
       temp.delete()
     }

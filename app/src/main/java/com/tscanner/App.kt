@@ -178,6 +178,7 @@ fun App() {
 
 @Composable
 private fun Root() {
+  LaunchedEffect(Unit) { Documents.run() }
   val controller = rememberNavController()
   val nav = remember { Nav(controller) }
   var agreed by remember { mutableStateOf(Terms.accepted()) } // read before the first frame: no flash of the terms
