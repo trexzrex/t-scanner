@@ -46,7 +46,7 @@ private suspend fun extractTranslationText(path: String, pdf: Boolean): String =
     if (!pdf) return@withContext read(DocVision.load(appContext, path, 1500))
     val file = File(pathOf(path))
     PDDocument.load(file).use { doc ->
-      if (doc.numberOfPages > 10) fail("Choose a PDF with up to 10 pages. Split larger files first.")
+      if (doc.numberOfPages > 10) fail(tr("translate.pageLimit"))
       val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
       val pdfRenderer = try { PdfRenderer(fd) } catch (e: Exception) {
         runCatching { fd.close() }
@@ -98,8 +98,8 @@ fun TranslationScreen() {
         val file = (if (pdf) pickPdfs(false) else pickImages(false)).firstOrNull() ?: return@launch
         val text = extractTranslationText(file.path, pdf)
         message = when {
-          text.isBlank() -> "No readable text found. Existing text was kept."
-          text.length > TEXT_LIMIT -> "Text exceeds $TEXT_LIMIT characters. Choose fewer pages. Existing text was kept."
+          text.isBlank() -> tr("translate.empty")
+          text.length > TEXT_LIMIT -> tr("translate.limit", TEXT_LIMIT)
           else -> {
             original = text
             translated = ""
@@ -111,9 +111,9 @@ fun TranslationScreen() {
       } catch (e: UserError) {
         message = e.message.orEmpty()
       } catch (_: Exception) {
-        message = "Could not read text. For a locked PDF, unlock it first."
+        message = tr("translate.readError")
       } catch (_: OutOfMemoryError) {
-        message = "File too large. Try a smaller copy."
+        message = tr("translate.large")
       } finally {
         busy = false
       }
@@ -121,33 +121,33 @@ fun TranslationScreen() {
   }
 
   Screen(bottom = 32.dp) {
-    BackBar("Tools") { nav.back() }
-    LargeTitle("Translate Text", "Read text on this phone. Opening a translation app shares the original text with that app. Paste its result here to compare.")
+    BackBar(tr("nav.tools")) { nav.back() }
+    LargeTitle(tr("translate.title"), tr("translate.help"))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Btn("Read PDF", Modifier.weight(1f), kind = BtnKind.Secondary, enabled = !busy) { importText(true) }
-      Btn("Read photo", Modifier.weight(1f), kind = BtnKind.Secondary, enabled = !busy) { importText(false) }
+      Btn(tr("translate.readPdf"), Modifier.weight(1f), kind = BtnKind.Secondary, enabled = !busy) { importText(true) }
+      Btn(tr("translate.readPhoto"), Modifier.weight(1f), kind = BtnKind.Secondary, enabled = !busy) { importText(false) }
     }
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      TranslationPanel("Original", original, { original = it }, !busy, Modifier.weight(1f))
-      TranslationPanel("Translation", translated, { translated = it }, !busy, Modifier.weight(1f))
+      TranslationPanel(tr("translate.original"), original, { original = it }, !busy, Modifier.weight(1f))
+      TranslationPanel(tr("translate.result"), translated, { translated = it }, !busy, Modifier.weight(1f))
     }
-    Btn("Open translation app", Modifier.fillMaxWidth().padding(top = 12.dp), busy = busy, enabled = original.isNotBlank() && !busy) {
+    Btn(tr("translate.open"), Modifier.fillMaxWidth().padding(top = 12.dp), busy = busy, enabled = original.isNotBlank() && !busy) {
       val intent = Intent(Intent.ACTION_TRANSLATE).putExtra(Intent.EXTRA_TEXT, original)
       try {
         context.startActivity(intent)
-        message = "Copy the result from the translation app, then paste it in Translation. Its offline support depends on that app."
+        message = tr("translate.pasteHelp")
       } catch (_: ActivityNotFoundException) {
-        message = "No compatible translation app. Copy the original to use in another app, then paste the result here."
+        message = tr("translate.noApp")
       } catch (_: SecurityException) {
-        message = "Could not open the translation app. You can copy the original instead."
+        message = tr("translate.openError")
       }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Btn("Copy original", Modifier.weight(1f), kind = BtnKind.Secondary, enabled = original.isNotBlank() && !busy) {
-        copyToolText(context, "Original text", original)
+      Btn(tr("translate.copyOriginal"), Modifier.weight(1f), kind = BtnKind.Secondary, enabled = original.isNotBlank() && !busy) {
+        copyToolText(context, tr("translate.original"), original)
       }
-      Btn("Copy result", Modifier.weight(1f), kind = BtnKind.Secondary, enabled = translated.isNotBlank() && !busy) {
-        copyToolText(context, "Translation", translated)
+      Btn(tr("common.copyResult"), Modifier.weight(1f), kind = BtnKind.Secondary, enabled = translated.isNotBlank() && !busy) {
+        copyToolText(context, tr("translate.result"), translated)
       }
     }
     if (message.isNotEmpty()) T(message, Type.body, c.sub, Modifier.padding(top = 12.dp))

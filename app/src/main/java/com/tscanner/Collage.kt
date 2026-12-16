@@ -124,7 +124,7 @@ private fun CollagePreview(photos: List<CollagePhoto>, tiles: List<CollageRect>,
     Canvas(
       Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(preset.width.toFloat() / preset.height)
         .background(if (photos.isEmpty()) c.surface else LightPalette.page)
-        .semantics { contentDescription = if (photos.isEmpty()) "Example collage layout" else "Collage preview" },
+        .semantics { contentDescription = tr(if (photos.isEmpty()) "collage.example" else "collage.preview") },
     ) {
       val sx = size.width / preset.width
       val sy = size.height / preset.height
@@ -164,11 +164,11 @@ fun CollageScreen() {
   }
 
   Screen(bottom = 40.dp) {
-    BackBar("Tools") { nav.back() }
-    LargeTitle("Photo Collage", "Arrange 2–6 photos and save them as one JPEG.")
+    BackBar(tr("nav.tools")) { nav.back() }
+    LargeTitle(tr("collage.title"), tr("collage.help"))
     CollagePreview(photos, tiles, preset)
     Btn(
-      if (photos.isEmpty()) "Choose photos" else "Change photos (${photos.size})",
+      if (photos.isEmpty()) tr("collage.choose") else tr("collage.change", photos.size),
       Modifier.fillMaxWidth().padding(top = 12.dp), I.imageOutline, BtnKind.Secondary,
       enabled = !busy, busy = loading,
     ) {
@@ -179,7 +179,7 @@ fun CollageScreen() {
           val picked = pickImages(true, MAX_COLLAGE_PHOTOS)
           if (picked.isEmpty()) return@launch
           if (picked.size !in 2..MAX_COLLAGE_PHOTOS) {
-            message = "Choose between 2 and $MAX_COLLAGE_PHOTOS photos."
+            message = tr("collage.count", MAX_COLLAGE_PHOTOS)
             return@launch
           }
           photos = withContext(Dispatchers.IO) {
@@ -191,35 +191,35 @@ fun CollageScreen() {
           saved = null
         } catch (e: CancellationException) { throw e }
         catch (e: UserError) { message = e.message.orEmpty() }
-        catch (_: Exception) { message = "Couldn’t read one or more photos. Try choosing them again." }
+        catch (_: Exception) { message = tr("collage.readError") }
         finally { loading = false }
       }
     }
 
     if (photos.isNotEmpty()) {
-      GroupLabel("Layout")
-      ChipRow(CollageLayout.entries.map { it to it.label }, layout) { if (!busy) { layout = it; saved = null } }
-      GroupLabel("Canvas shape")
-      ChipRow(CollageSize.entries.map { it to it.label }, preset) { if (!busy) { preset = it; saved = null } }
-      GroupLabel("White spacing")
-      ChipRow(CollageSpacing.entries.map { it to it.label }, spacing) { if (!busy) { spacing = it; saved = null } }
+      GroupLabel(tr("collage.layout"))
+      ChipRow(CollageLayout.entries.map { it to toolOptionText(it.label) }, layout) { if (!busy) { layout = it; saved = null } }
+      GroupLabel(tr("collage.shape"))
+      ChipRow(CollageSize.entries.map { it to toolOptionText(it.label) }, preset) { if (!busy) { preset = it; saved = null } }
+      GroupLabel(tr("collage.spacing"))
+      ChipRow(CollageSpacing.entries.map { it to toolOptionText(it.label) }, spacing) { if (!busy) { spacing = it; saved = null } }
       T("${preset.width} × ${preset.height} px", Type.small, c.sub, Modifier.padding(top = 12.dp))
-      Btn("Save JPEG", Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy, busy = saving) {
+      Btn(tr("common.saveJpeg"), Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy, busy = saving) {
         if (!busy) scope.launch {
           saving = true
           message = ""
           saved = null
           try { saved = saveCollage(photos, tiles, preset) }
           catch (e: CancellationException) { throw e }
-          catch (_: Exception) { message = "Couldn’t save the collage. Try again." }
+          catch (_: Exception) { message = tr("collage.saveError") }
           finally { saving = false }
         }
       }
     }
     if (message.isNotEmpty()) T(message, Type.small, c.sub, Modifier.padding(top = 8.dp))
     saved?.let { file ->
-      T("Saved to Files", Type.small, c.sub, Modifier.padding(top = 12.dp))
-      MenuRow(I.shareVariantOutline, "Share saved JPEG", file.name) { share(file.path, file.name) }
+      T(tr("collage.saved"), Type.small, c.sub, Modifier.padding(top = 12.dp))
+      MenuRow(I.shareVariantOutline, tr("common.shareJpeg"), file.name) { share(file.path, file.name) }
     }
   }
 }

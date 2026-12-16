@@ -162,9 +162,9 @@ private fun daysAgo(ms: Long): Int {
 fun dayLabel(ms: Long): String {
   val days = daysAgo(ms)
   val word = when {
-    days == 0 -> "Today"
-    days == 1 -> "Yesterday"
-    days in 2..6 -> SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(ms))
+    days == 0 -> tr("common.today")
+    days == 1 -> tr("common.yesterday")
+    days in 2..6 -> SimpleDateFormat("EEEE", Locale.forLanguageTag(Lang.pref.code)).format(Date(ms))
     else -> ""
   }
   return if (word.isNotEmpty()) "$word · ${fmtDay(ms)}" else fmtDay(ms)
@@ -586,7 +586,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
           if (value.isEmpty()) T(placeholder, Type.body, c.faint, maxLines = 1)
           inner()
         }
-        if (value.isNotEmpty()) IconBtn(I.closeCircle, 18.dp, c.faint, "Clear") { onChange("") }
+        if (value.isNotEmpty()) IconBtn(I.closeCircle, 18.dp, c.faint, tr("editor.clear")) { onChange("") }
       }
     },
   )
@@ -601,24 +601,24 @@ fun Options(defs: List<OptDef>, value: Opts, onChange: (Opts) -> Unit) {
     key(d.key) {
       when (d) {
         is OptDef.Toggle -> Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-          T(d.label, Type.med, modifier = Modifier.weight(1f))
+          T(toolOptionText(d.label), Type.med, modifier = Modifier.weight(1f))
           Toggle(value.bool(d.key)) { onChange(value.with(d.key, it)) }
         }
         is OptDef.Seg -> Column(Modifier.padding(bottom = 18.dp)) {
-          T(d.label, Type.med, modifier = Modifier.padding(bottom = 8.dp))
+          T(toolOptionText(d.label), Type.med, modifier = Modifier.padding(bottom = 8.dp))
           if (d.choices.size <= 4) {
-            Segmented(d.choices, value.str(d.key)) { onChange(value.with(d.key, it)) }
+            Segmented(d.choices.map { it.first to toolOptionText(it.second) }, value.str(d.key)) { onChange(value.with(d.key, it)) }
           } else {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              for ((k, label) in d.choices) Chip(label, value.str(d.key) == k) { onChange(value.with(d.key, k)) }
+              for ((k, label) in d.choices) Chip(toolOptionText(label), value.str(d.key) == k) { onChange(value.with(d.key, k)) }
             }
           }
         }
         is OptDef.Text -> Column(Modifier.padding(bottom = 18.dp)) {
-          T(d.label, Type.med, modifier = Modifier.padding(bottom = 8.dp))
+          T(toolOptionText(d.label), Type.med, modifier = Modifier.padding(bottom = 8.dp))
           Field(
             value.str(d.key), { v -> onChange(value.with(d.key, d.strip?.replace(v, "") ?: v)) },
-            placeholder = d.placeholder, keyboard = d.keyboard,
+            placeholder = toolOptionText(d.placeholder), keyboard = d.keyboard,
           )
         }
       }
@@ -652,7 +652,7 @@ fun AppDialog(onDismiss: () -> Unit, title: String, subtitle: String? = null, co
               T(title, Type.title.copy(fontSize = Type.title.fontSize * 0.8f, lineHeight = Type.title.lineHeight * 0.8f))
               if (!subtitle.isNullOrEmpty()) T(subtitle, Type.small, c.sub, Modifier.padding(top = 4.dp))
             }
-            IconBtn(I.close, 20.dp, c.faint, "Close", onClick = onDismiss)
+            IconBtn(I.close, 20.dp, c.faint, tr("scan.close"), onClick = onDismiss)
           }
           content()
         }
@@ -665,7 +665,7 @@ fun AppDialog(onDismiss: () -> Unit, title: String, subtitle: String? = null, co
 fun ConfirmDialog(
   title: String,
   message: String,
-  confirmLabel: String = "Confirm",
+  confirmLabel: String = tr("common.confirm"),
   danger: Boolean = false,
   requireTyping: String? = null,
   onDismiss: () -> Unit,
@@ -677,11 +677,11 @@ fun ConfirmDialog(
   AppDialog(onDismiss, title) {
     T(message, Type.body, c.sub, Modifier.padding(top = 12.dp, bottom = 16.dp))
     if (requireTyping != null) {
-      T("To confirm, type “$requireTyping” below:", Type.small, modifier = Modifier.padding(bottom = 8.dp))
-      Field(typed, { typed = it }, Modifier.padding(bottom = 18.dp), placeholder = "Type \"$requireTyping\"", onDone = go)
+      T(tr("common.typeToConfirm", requireTyping), Type.small, modifier = Modifier.padding(bottom = 8.dp))
+      Field(typed, { typed = it }, Modifier.padding(bottom = 18.dp), placeholder = tr("common.type", requireTyping), onDone = go)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Btn("Cancel", Modifier.weight(1f), kind = BtnKind.Secondary, onClick = onDismiss)
+      Btn(tr("files.cancel"), Modifier.weight(1f), kind = BtnKind.Secondary, onClick = onDismiss)
       Btn(confirmLabel, Modifier.weight(1f), kind = if (danger) BtnKind.Danger else BtnKind.Primary, enabled = match, onClick = go)
     }
   }
@@ -697,8 +697,8 @@ fun PromptDialog(
   initial: String = "",
   subtitle: String? = null,
   placeholder: String = "",
-  submitLabel: String = "Save",
-  cancelLabel: String = "Cancel",
+  submitLabel: String = tr("files.save"),
+  cancelLabel: String = tr("files.cancel"),
   keyboard: KeyboardType = KeyboardType.Text,
   onClose: () -> Unit,
   onDismiss: () -> Unit = onClose,

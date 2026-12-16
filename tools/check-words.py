@@ -11,27 +11,33 @@ import re
 import sys
 
 APP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                   "app", "src", "main", "java", "com", "tscanner")
+                    "app", "src", "main", "java", "com", "tscanner")
+
+KOTLIN_TOKEN = re.compile(r'"""[\s\S]*?"""|"(?:[^"\\]|\\.)*"|[()]|\b[A-Z][A-Z_]*\b')
 
 
-def entries(text):
+def entries(text, constants):
     """Every key in the map, with the two words it holds."""
     body = text[text.index("mapOf("):text.index("\n)\n\n/** The word for")]
     out = []
     for m in re.finditer(r'"([a-zA-Z0-9_.]+)" to Pair\(', body):
         open_at = body.index("(", m.end() - 1)
-        i = open_at
         depth = 0
-        while i < len(body):
-            if body[i] == "(":
+        words = []
+        for token in KOTLIN_TOKEN.finditer(body, open_at):
+            value = token.group()
+            if value == "(":
                 depth += 1
-            elif body[i] == ")":
+            elif value == ")":
                 depth -= 1
                 if depth == 0:
                     break
-            i += 1
-        inner = body[open_at + 1:i]
-        words = re.findall(r'"((?:[^"\\]|\\.)*)"', inner)
+            elif value.startswith('"""'):
+                words.append(value[3:-3])
+            elif value.startswith('"'):
+                words.append(value[1:-1])
+            else:
+                words.append(constants.get(value, ""))
         out.append((m.group(1), words[0] if words else "", words[1] if len(words) > 1 else ""))
     return out
 
@@ -57,7 +63,9 @@ def call_args(text, at):
 
 
 lang = io.open(os.path.join(APP, "Lang.kt"), encoding="utf-8", newline="").read()
-pairs = entries(lang)
+consent = io.open(os.path.join(APP, "Consent.kt"), encoding="utf-8").read()
+constants = dict(re.findall(r'val\s+(\w+)\s*=\s*"""([\s\S]*?)"""', consent))
+pairs = entries(lang, constants)
 keys = {}
 for key, ind, eng in pairs:
     keys[key] = (ind, eng)

@@ -88,13 +88,13 @@ internal fun IdPhotoScreen() {
   val crop = remember(image, preset, x, y, zoom) { image?.let { cropPhoto(it, preset, x, y, zoom) } }
 
   Screen(bottom = 40.dp) {
-    BackBar("Tools") { nav.back() }
-    LargeTitle("ID Photo", "Crop a portrait to a print size. Check your issuing authority’s photo rules before submitting.")
+    BackBar(tr("nav.tools")) { nav.back() }
+    LargeTitle(tr("photo.title"), tr("photo.help"))
     val pinned = "idPhoto" in Pins.ids
-    Btn(if (pinned) "Unpin from Tools" else "Pin to Tools", icon = if (pinned) I.pin else I.pinOutline, kind = BtnKind.Secondary) {
+    Btn(tr(if (pinned) "photo.unpin" else "photo.pin"), icon = if (pinned) I.pin else I.pinOutline, kind = BtnKind.Secondary) {
       Pins.toggle("idPhoto")
     }
-    Btn(if (image == null) "Choose portrait" else "Choose another portrait", Modifier.fillMaxWidth().padding(top = 12.dp), I.imageOutline, BtnKind.Secondary, busy = busy) {
+    Btn(tr(if (image == null) "photo.choose" else "photo.chooseAnother"), Modifier.fillMaxWidth().padding(top = 12.dp), I.imageOutline, BtnKind.Secondary, busy = busy) {
       if (!busy) scope.launch {
         busy = true
         message = ""
@@ -108,30 +108,30 @@ internal fun IdPhotoScreen() {
           try {
             val faces = detector.process(InputImage.fromBitmap(bitmap, 0)).await()
             val face = faces.singleOrNull()?.boundingBox
-            if (face == null) message = "Adjust the crop manually. One face is needed for auto-centering."
+            if (face == null) message = tr("photo.manual")
             else {
               x = (face.exactCenterX() / bitmap.width).coerceIn(0f, 1f)
               y = ((face.exactCenterY() + face.height() * .15f) / bitmap.height).coerceIn(0f, 1f)
             }
           } finally { detector.close() }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { message = "Couldn’t load the portrait or detect a face. If a preview is shown, adjust it manually." }
+        catch (_: Exception) { message = tr("photo.readError") }
         finally { busy = false }
       }
     }
 
     if (crop != null) {
       ChipRow(photoSizes.map { it to it.label }, preset, Modifier.padding(vertical = 12.dp)) { preset = it; saved = null }
-      Image(crop.asImageBitmap(), "Photo crop preview", Modifier.fillMaxWidth().heightIn(max = 300.dp))
+      Image(crop.asImageBitmap(), tr("photo.preview"), Modifier.fillMaxWidth().heightIn(max = 300.dp))
       val (w, h) = preset.pixels
-      T("$w × $h px · sized for printing at 300 dpi", Type.small, c.sub)
-      T("Zoom", Type.label)
+      T(tr("photo.printSize", w, h), Type.small, c.sub)
+      T(tr("scan.zoom"), Type.label)
       Slider(zoom, { zoom = it; saved = null }, valueRange = 1f..4f, enabled = !busy)
-      T("Horizontal position", Type.label)
+      T(tr("photo.horizontal"), Type.label)
       Slider(x, { x = it; saved = null }, enabled = !busy)
-      T("Vertical position", Type.label)
+      T(tr("photo.vertical"), Type.label)
       Slider(y, { y = it; saved = null }, enabled = !busy)
-      Btn("Save JPEG", Modifier.fillMaxWidth(), enabled = !busy) {
+      Btn(tr("common.saveJpeg"), Modifier.fillMaxWidth(), enabled = !busy) {
         if (!busy) scope.launch {
           busy = true
           message = ""
@@ -141,12 +141,12 @@ internal fun IdPhotoScreen() {
               savePhoto(crop, size)
             }
           } catch (e: CancellationException) { throw e }
-          catch (_: Exception) { message = "Couldn’t save the JPEG." }
+          catch (_: Exception) { message = tr("photo.saveError") }
           finally { busy = false }
         }
       }
     }
     if (message.isNotEmpty()) T(message, Type.small, c.sub, Modifier.padding(top = 8.dp))
-    saved?.let { photo -> MenuRow(I.shareVariantOutline, "Share saved JPEG", photo.name) { share(photo.path, photo.name) } }
+    saved?.let { photo -> MenuRow(I.shareVariantOutline, tr("common.shareJpeg"), photo.name) { share(photo.path, photo.name) } }
   }
 }

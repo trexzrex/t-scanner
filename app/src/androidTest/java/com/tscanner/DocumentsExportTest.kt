@@ -14,6 +14,27 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class DocumentsExportTest {
+  @Test fun savingAnAppFileDoesNotCreateAPublicDocumentsCopy() {
+    assumeTrue(Build.VERSION.SDK_INT >= 29)
+    appContext = InstrumentationRegistry.getInstrumentation().targetContext
+    val base = "internal-only-${UUID.randomUUID()}"
+    val saved = saveBytes(base, "pdf", "internal PDF".toByteArray())
+    try {
+      assertTrue(File(saved.path).isFile)
+      assertEquals("internal PDF", File(saved.path).readText())
+      val resolver = appContext.contentResolver
+      resolver.query(
+        MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+        arrayOf(MediaStore.MediaColumns._ID),
+        "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+        arrayOf("$base.pdf", "Documents/T-Scanner/"),
+        null,
+      )!!.use { assertEquals(0, it.count) }
+    } finally {
+      File(saved.path).delete()
+    }
+  }
+
   @Test fun publicDocumentHasCorrectFolderBytesAndIsNotPending() {
     assumeTrue(Build.VERSION.SDK_INT >= 29)
     appContext = InstrumentationRegistry.getInstrumentation().targetContext

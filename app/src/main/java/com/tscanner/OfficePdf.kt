@@ -61,7 +61,7 @@ fun officeToPdf(bytes: ByteArray, name: String): ByteArray {
     "xlsx" -> xlsxToPdf(bytes)
     "pptx" -> pptxToPdf(bytes)
     "md", "markdown" -> markdownToPdf(bytes.toString(Charsets.UTF_8))
-    else -> fail("This build converts .docx, .xlsx, .pptx and .md files. Older .doc, .xls and .ppt files need Office first.")
+    else -> fail(tr("error.officeTypes"))
   }
 }
 
@@ -144,7 +144,7 @@ private class PdfWriter(private val pageW: Float = A4_W, private val pageH: Floa
 private fun docxToPdf(bytes: ByteArray): ByteArray {
   val parts = unzipBytes(bytes)
   val paras = docxParagraphs(textPart(parts, "word/document.xml"))
-  if (paras.all { it.text.isEmpty() && !it.pageBreak }) fail("No text found in this document.")
+  if (paras.all { it.text.isEmpty() && !it.pageBreak }) fail(tr("error.documentEmpty"))
   val w = PdfWriter()
   val size = 11f
   for (p in paras) {
@@ -168,7 +168,7 @@ internal fun xlsxSheets(bytes: ByteArray): List<Pair<String, List<List<String>>>
     val path = "xl/" + target.removePrefix("/")
     val data = parts[path] ?: return@mapNotNull null
     name.ifEmpty { "Sheet" } to xlsxSheetRows(data.toString(Charsets.UTF_8), shared)
-  }.toList().ifEmpty { fail("No readable sheets in this workbook.") }
+  }.toList().ifEmpty { fail(tr("error.sheetsEmpty")) }
 }
 
 private fun xlsxToPdf(bytes: ByteArray): ByteArray {
@@ -207,7 +207,7 @@ private fun pptxToPdf(bytes: ByteArray): ByteArray {
     relsTarget(textPart(parts, "ppt/_rels/presentation.xml.rels"), rid) ?: return@mapNotNull null
     "ppt/" + relsTarget(textPart(parts, "ppt/_rels/presentation.xml.rels"), rid)!!.removePrefix("/")
   }.toList()
-  if (slideRels.isEmpty()) fail("No slides found in this presentation.")
+  if (slideRels.isEmpty()) fail(tr("error.slidesEmpty"))
   val doc = PDDocument()
   try {
     for (path in slideRels) {
@@ -297,7 +297,7 @@ fun pdfToLongImage(bytes: ByteArray, gap: Int = 12): ByteArray {
     tmp.writeBytes(bytes)
     val jpegs = mutableListOf<ByteArray>()
     renderPages(tmp, 1600) { _, _, _, jpeg -> jpegs.add(jpeg) }
-    if (jpegs.isEmpty()) fail("This PDF has no pages.")
+    if (jpegs.isEmpty()) fail(tr("pdf.noPages"))
     val decoded = jpegs.map { j -> BitmapFactory.decodeByteArray(j, 0, j.size) }
     try {
       val widths = decoded.map { it.width }
@@ -397,7 +397,7 @@ private suspend fun com.google.mlkit.vision.text.TextRecognizer.readPrint(source
 
 /** Reads every photo with on-device OCR and joins the pages with blank lines. */
 suspend fun imagesToText(paths: List<String>): String = withContext(Dispatchers.IO) {
-  if (paths.size > MAX_IMAGES) fail("Choose at most $MAX_IMAGES photos.")
+  if (paths.size > MAX_IMAGES) fail(tr("error.photoLimit", MAX_IMAGES))
   val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
   try {
     paths.mapIndexed { i, path ->
@@ -417,16 +417,16 @@ suspend fun imagesToText(paths: List<String>): String = withContext(Dispatchers.
 /** Photos' text as paragraphs in a text-only .docx. */
 suspend fun imagesToDocx(paths: List<String>): ByteArray {
   val text = imagesToText(paths)
-  if (text.isBlank()) fail("No text could be read. Handwritten or blurry photos may not be readable.")
+  if (text.isBlank()) fail(tr("error.photoText"))
   return textToDocx(text.split("\n\n").flatMap { it.split('\n') }.map { it.trim() }.filter { it.isNotEmpty() })
 }
 
 /** Photos as pictures, one per slide, at up to 1600 px on the long side. */
 fun imagesToPptx(paths: List<String>): ByteArray {
-  if (paths.isEmpty()) fail("Choose at least one photo.")
-  if (paths.size > MAX_IMAGES) fail("Choose at most $MAX_IMAGES photos.")
+  if (paths.isEmpty()) fail(tr("error.choosePhoto"))
+  if (paths.size > MAX_IMAGES) fail(tr("error.photoLimit", MAX_IMAGES))
   val slides = paths.map { path ->
-    val bytes = recompressJpeg(File(pathOf(path)).readBytes(), 88, 1600) ?: fail("A photo could not be read: ${File(path).name}")
+    val bytes = recompressJpeg(File(pathOf(path)).readBytes(), 88, 1600) ?: fail(tr("error.photoRead", File(path).name))
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     PptxSlide(bounds.outWidth.toFloat(), bounds.outHeight.toFloat(), bytes)
@@ -475,7 +475,7 @@ suspend fun exportScan(pdf: PdfRef, kind: String): Saved {
   val tmp = when (kind) {
     "text" -> {
       val text = pdfText(pdf.path)
-      if (text.isBlank()) fail("No text could be read on these pages.")
+      if (text.isBlank()) fail(tr("text.empty"))
       File.createTempFile("export-", ".txt", appContext.cacheDir).apply { writeText(text) }
     }
     "word" -> pdfToDocx(pdf.path)
@@ -483,7 +483,7 @@ suspend fun exportScan(pdf: PdfRef, kind: String): Saved {
     "jpeg" -> pdfToJpeg(pdf.path)
     "ppt" -> File.createTempFile("export-", ".pptx", appContext.cacheDir).apply { writeBytes(pdfToPptx(File(pdf.path).readBytes())) }
     "excel" -> return saveBytes(base, "xlsx", exportScannedTable(pdf.path))
-    else -> fail("Unknown export.")
+    else -> fail(tr("error.unknownExport"))
   }
   try {
     return synchronized(FileRecovery) { adoptTemp(tmp, base, tmp.extension) }

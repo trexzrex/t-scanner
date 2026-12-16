@@ -225,7 +225,7 @@ internal fun refreshScanPdfFingerprint(doc: ScanDoc?, file: File) {
 
 /** Builds the PDF into Files. A scan may only replace a PDF whose contents still match its saved reference. */
 suspend fun exportPdf(doc: ScanDoc): ScanDoc = withContext(Dispatchers.IO) {
-  if (doc.pages.isEmpty()) fail("At least one page is required to create a PDF.")
+  if (doc.pages.isEmpty()) fail(tr("pdf.scanPageRequired"))
   val searchable = ScanPrefs.searchable
   val unchanged = synchronized(FileRecovery) {
     val stored = loadDoc(doc.id) ?: doc
@@ -258,7 +258,6 @@ suspend fun exportPdf(doc: ScanDoc): ScanDoc = withContext(Dispatchers.IO) {
       val old = ownedPdf(stored.pdf)
       val file = if (old == null) adoptTemp(tmp, doc.name, "pdf") else {
         FileRecovery.replace(old, tmp)
-        Documents.enqueue(old)
         Store.changed()
         Saved(old.name, old.path, old.length(), old.lastModified())
       }

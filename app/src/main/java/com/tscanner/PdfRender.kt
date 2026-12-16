@@ -462,8 +462,8 @@ fun ocrPdf(bytes: ByteArray, checkCancelled: () -> Unit = {}): ByteArray {
         }
       }
       if (added > 0) return doc.bytes()
-      if (count > 0 && searchable == count) fail("This PDF already has text on every page. Open it in the viewer and hold a word to select and copy it.")
-      fail("No text could be read on the pages. They may be blank, handwritten, or too blurry or small to read.")
+      if (count > 0 && searchable == count) fail(tr("pdf.alreadySearchable"))
+      fail(tr("pdf.noReadableText"))
     }
   } finally {
     recognizer.close()

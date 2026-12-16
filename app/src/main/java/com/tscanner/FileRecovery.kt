@@ -23,7 +23,7 @@ internal object FileRecovery {
 
   // All writers choosing names in app-private Files share this object's lock.
   private fun moveNew(source: File, target: File) {
-    check(!target.exists()) { "The destination already exists." }
+    check(!target.exists()) { tr("error.destinationExists") }
     Os.rename(source.path, target.path)
   }
 
@@ -45,9 +45,9 @@ internal object FileRecovery {
   @Synchronized
   fun trash(file: File) {
     val path = relative(file)
-    check(file.exists()) { "The item is no longer available." }
+    check(file.exists()) { tr("error.itemMissing") }
     val entry = File(trash, "${System.currentTimeMillis()}-${UUID.randomUUID()}")
-    check(entry.mkdirs()) { "Couldn't create Trash entry." }
+    check(entry.mkdirs()) { tr("error.trashCreate") }
     val backup = File(entry, "versions")
     val history = history(file)
     try {
@@ -66,12 +66,12 @@ internal object FileRecovery {
 
   @Synchronized
   fun restore(item: Deleted): File {
-    check(System.currentTimeMillis() - item.deletedAt < RETENTION) { "This Trash item has expired." }
+    check(System.currentTimeMillis() - item.deletedAt < RETENTION) { tr("error.trashExpired") }
     val payload = File(item.entry, "contents")
-    check(payload.exists()) { "This Trash item is no longer available." }
+    check(payload.exists()) { tr("error.trashMissing") }
     val original = File(rootFolder(), item.relative)
     relative(original)
-    check(original.parentFile?.let { it.isDirectory || it.mkdirs() } == true) { "Couldn't recreate the original folder." }
+    check(original.parentFile?.let { it.isDirectory || it.mkdirs() } == true) { tr("error.folderRestore") }
     val base = if (item.folder) original.name else original.nameWithoutExtension
     val ext = if (item.folder || original.extension.isEmpty()) "" else ".${original.extension}"
     var target = original
@@ -99,7 +99,7 @@ internal object FileRecovery {
   fun move(source: File, target: File) {
     val from = history(source)
     val to = history(target)
-    check(!target.exists() && !to.exists()) { "A file or its history already uses that name." }
+    check(!target.exists() && !to.exists()) { tr("error.historyName") }
     if (!from.exists()) {
       moveNew(source, target)
       Documents.moved(source, target)
@@ -134,13 +134,13 @@ internal object FileRecovery {
   fun replace(file: File, replacement: File) = replace(file, replacement, null)
 
   private fun replace(file: File, replacement: File, restored: File?) {
-    check(file.isFile && replacement.isFile) { "The PDF is no longer available." }
+    check(file.isFile && replacement.isFile) { tr("error.pdfMissing") }
     if (sameContents(file, replacement)) {
       restored?.delete()
       return
     }
     val versions = history(file)
-    check(versions.isDirectory || versions.mkdirs()) { "Couldn't create version history." }
+    check(versions.isDirectory || versions.mkdirs()) { tr("error.historyCreate") }
     val newest = storedVersions(file).firstOrNull()?.name?.substringBefore('-')?.toLongOrNull() ?: 0L
     val time = maxOf(System.currentTimeMillis(), newest + 1)
     val snapshot = File(versions, "$time-${UUID.randomUUID()}.pdf")
@@ -182,14 +182,13 @@ internal object FileRecovery {
 
   @Synchronized
   fun restoreVersion(file: File, version: File) {
-    check(version in versions(file)) { "That version is no longer available." }
+    check(version in versions(file)) { tr("error.versionMissing") }
     val linkedScan = linkedScanForReplacement(file)
     val temp = File.createTempFile("restore-", ".pdf", appContext.cacheDir)
     try {
       version.copyTo(temp, overwrite = true)
       replace(file, temp, version)
       refreshScanPdfFingerprint(linkedScan, file)
-      Documents.enqueue(file)
     } finally {
       temp.delete()
     }

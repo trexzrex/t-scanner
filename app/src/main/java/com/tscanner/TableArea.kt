@@ -79,11 +79,11 @@ fun TableAreaEditor(pdfPath: String, onCancel: () -> Unit, onConfirm: (List<Floa
 
   Column(Modifier.fillMaxSize().background(ScanUi.bg).statusBarsPadding().navigationBarsPadding()) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-      Tap(I.close, "Cancel", onClick = onCancel)
-      T("Confirm table area", Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f), align = androidx.compose.ui.text.style.TextAlign.Center)
+      Tap(I.close, tr("files.cancel"), onClick = onCancel)
+      T(tr("table.area"), Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f), align = androidx.compose.ui.text.style.TextAlign.Center)
       Spacer(Modifier.size(48.dp))
     }
-    T("Drag the handles around the table with visible borders. Only the area inside is read.", Type.small, ScanUi.dim, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+    T(tr("table.areaHelp"), Type.small, ScanUi.dim, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
     Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
       val t = thumb
       if (t == null) {
@@ -149,8 +149,8 @@ fun TableAreaEditor(pdfPath: String, onCancel: () -> Unit, onConfirm: (List<Floa
       }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Btn("Cancel", Modifier.weight(1f), I.close, BtnKind.Secondary, height = 46.dp, onClick = onCancel)
-      Btn("Read table", Modifier.weight(1f), I.fileExcelOutline, height = 46.dp) { onConfirm(region) }
+      Btn(tr("files.cancel"), Modifier.weight(1f), I.close, BtnKind.Secondary, height = 46.dp, onClick = onCancel)
+      Btn(tr("table.read"), Modifier.weight(1f), I.fileExcelOutline, height = 46.dp) { onConfirm(region) }
     }
   }
 }

@@ -90,7 +90,7 @@ internal val TOOL_DESCS: Map<String, String> = mapOf(
   "crop" to "Pangkas margin otomatis atau tarik sudutnya untuk menyimpan bagian yang Anda mau, atau ubah semua halaman ke ukuran standar (A4, Letter).",
   "zip" to "Kumpulkan beberapa PDF ke dalam satu arsip ZIP terkompresi.",
   "fillSign" to "Ketik langsung di formulir dan taruh gambar tanda tangan Anda di halaman mana pun — formulir asli atau hasil pindai.",
-  "watermark" to "Bekap teks miring seperti CONFIDENTIAL atau DRAFT di setiap halaman.",
+  "watermark" to "Bubuhkan teks miring seperti CONFIDENTIAL atau DRAFT di setiap halaman.",
   "pageNumbers" to "Beri nomor di setiap halaman, di bawah, kiri, tengah atau kanan.",
   "redact" to "Gelapkan nama, nomor, atau apa pun yang bersifat pribadi untuk selamanya, sehingga tidak bisa disalin, dicari, atau dibuka lagi.",
   "ocr" to "Baca teks dalam PDF hasil pindai dan taruh secara tak kasat mata di atas halamannya, sehingga bisa dicari, dipilih dan disalin. Berjalan di perangkat Anda.",
@@ -111,6 +111,48 @@ fun toolDesc(tool: Tool): String {
   if (Lang.pref != AppLang.ID) return tool.desc
   return TOOL_DESCS[tool.id] ?: tool.desc
 }
+
+/** Action and progress labels for a tool, localized independently from its description. */
+fun toolAction(tool: Tool): String = localizedToolKey("tool.action.${tool.id}", tool.cta)
+fun toolDoing(tool: Tool): String = localizedToolKey("tool.doing.${tool.id}", tool.doing)
+
+private fun localizedToolKey(key: String, fallback: String): String = tr(key).takeUnless { it == key } ?: fallback
+
+private val TOOL_OPTION_KEYS = mapOf(
+  "Compress by" to "tool.option.compressBy", "Level" to "tool.option.level", "Fit under a size" to "tool.option.fitUnderSize",
+  "Compression level" to "tool.option.compressionLevel", "Light" to "tool.option.light", "Balanced" to "tool.option.balanced",
+  "Strong" to "tool.option.strong", "Fit under (MB)" to "tool.option.fitUnderMb", "Watermark text" to "tool.option.watermarkText",
+  "Size" to "tool.option.size", "Small" to "tool.option.small", "Medium" to "tool.option.medium", "Large" to "tool.option.large",
+  "Opacity" to "tool.option.opacity", "Position" to "tool.option.position", "Left" to "tool.option.left", "Center" to "tool.option.center",
+  "Right" to "tool.option.right", "Format" to "tool.option.format", "Page 1 of N" to "tool.option.page1ofN",
+  "Rotate clockwise by" to "tool.option.rotateClockwise", "Mirror" to "tool.option.mirror", "Horizontal" to "tool.option.horizontal",
+  "Vertical" to "tool.option.vertical", "Both" to "tool.option.both", "Pages per sheet" to "tool.option.pagesPerSheet",
+  "Mode" to "tool.option.mode", "Crop pages" to "tool.option.cropPages", "Resize pages" to "tool.option.resizePages",
+  "Page size" to "tool.option.pageSize", "Reverse later files (back sides of a duplex scan)" to "tool.option.reverseLaterFiles",
+  "Split into" to "tool.option.splitInto", "Every page" to "tool.option.everyPage", "Custom ranges" to "tool.option.customRanges",
+  "Page ranges — one file per range" to "tool.option.pageRanges", "Start a new file at pages containing" to "tool.option.startFileAtPhrase",
+  "How to split" to "tool.option.howSplit", "Two files" to "tool.option.twoFiles", "Left | Right" to "tool.option.leftRight", "Top / Bottom" to "tool.option.topBottom",
+  "Max size per part (MB)" to "tool.option.maxSizePart", "Pages (leave blank for all)" to "tool.option.pagesAll",
+  "Thin lines between pages" to "tool.option.thinLines", "Password" to "tool.option.password", "Type a password" to "tool.option.typePassword",
+  "e.g. Invoice No." to "tool.option.exampleInvoice", "e.g. 1, 3-5" to "tool.option.examplePages",
+  "Title" to "tool.option.title", "Untitled" to "tool.option.untitled", "Author" to "tool.option.author", "Your name" to "tool.option.yourName",
+  "Subject" to "tool.option.subject", "What it's about" to "tool.option.about", "Keywords" to "tool.option.keywords", "invoice, 2026, tax" to "tool.option.keywordExample",
+  "Add" to "editor.add", "Retake" to "scan.retake", "Crop" to "review.crop", "Rotate" to "editor.rotate",
+  "Filters" to "review.filters", "Adjust" to "review.adjust", "Cleanup" to "review.cleanup", "Markup" to "review.markup",
+  "Export" to "review.export", "Resize" to "review.resize", "Reorder" to "review.reorder", "Reset" to "review.reset", "Delete" to "files.delete",
+  "Brush" to "review.brush", "Area" to "review.area", "Pen" to "review.pen", "Rectangle" to "review.rectangle", "Ellipse" to "review.ellipse",
+  "Text (.txt)" to "review.textFormat", "Long image (.jpg)" to "review.longImage", "JPEG pages (.jpg)" to "review.jpegPages",
+  "Original color" to "filter.original", "Auto-color" to "filter.auto", "Light text" to "filter.light", "Grayscale" to "filter.gray",
+  "Whiteboard" to "scan.mode.whiteboard", "Even lighting" to "filter.even", "Black & white" to "filter.ink", "Crisp text" to "filter.crisp", "Low ink" to "filter.lowInk",
+  "Original size" to "pageSize.original", "A4 Portrait" to "pageSize.a4Portrait", "A4 Landscape" to "pageSize.a4Landscape",
+  "A5 Portrait" to "pageSize.a5Portrait", "A5 Landscape" to "pageSize.a5Landscape", "Letter Portrait" to "pageSize.letterPortrait", "Letter Landscape" to "pageSize.letterLandscape",
+  "Legal Portrait" to "pageSize.legalPortrait", "Legal Landscape" to "pageSize.legalLandscape",
+  "Grid" to "collage.grid", "Stack" to "collage.stack", "Spotlight" to "collage.spotlight", "Square" to "collage.square", "Portrait" to "collage.portrait", "Landscape" to "collage.landscape",
+  "None" to "collage.none", "Thin" to "collage.thin", "Wide" to "collage.wide",
+)
+
+/** Translate labels supplied by the English tool catalog while preserving values and unknown labels. */
+fun toolOptionText(text: String): String = TOOL_OPTION_KEYS[text]?.let(::tr) ?: text
 
 /** The section's name in the current language. */
 fun sectionName(index: Int): String {

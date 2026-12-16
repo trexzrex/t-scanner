@@ -32,7 +32,7 @@ suspend fun exportScannedTable(path: String): ByteArray = exportTableBitmap(rend
 
 /** The same export from a photo on disk instead of a PDF page (Scan to Excel on a camera shot or gallery pick). */
 suspend fun exportTableImage(path: String): ByteArray {
-  if (!DocVision.ready()) fail("Table detection is unavailable on this device.")
+  if (!DocVision.ready()) fail(tr("error.tableUnavailable"))
   val bitmap = DocVision.load(appContext, path, 2400)
   try { return exportTableBitmap(bitmap) } finally { bitmap.recycle() }
 }
@@ -40,7 +40,7 @@ suspend fun exportTableImage(path: String): ByteArray {
 private suspend fun exportTableBitmap(bitmap: Bitmap): ByteArray = withContext(Dispatchers.IO) {
   val cells = try {
     ensureActive()
-    val grid = findRuledGrid(bitmap) ?: fail("No supported ruled table grid was found. Use a straight photo or page with visible borders around every cell.")
+    val grid = findRuledGrid(bitmap) ?: fail(tr("error.tableGrid"))
     ensureActive()
     grid.eraseRules(bitmap)
     val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -75,7 +75,7 @@ private fun renderTablePage(path: String): Bitmap {
     throw e
   }
   renderer.use { pdf ->
-    if (pdf.pageCount == 0) fail("This PDF has no pages.")
+    if (pdf.pageCount == 0) fail(tr("pdf.noPages"))
     pdf.openPage(0).use { page ->
       val pixels = page.width.toDouble() * page.height
       val scale = minOf(3.0, 2400.0 / maxOf(page.width, page.height), sqrt(4_000_000.0 / pixels))

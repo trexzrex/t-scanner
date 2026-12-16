@@ -67,7 +67,7 @@ fun createFolder(name: String): Folder = synchronized(FileRecovery) {
   var d = File(rootFolder(), clean)
   var i = 2
   while (d.exists()) d = File(rootFolder(), "$clean (${i++})")
-  check(d.mkdir()) { "Couldn't create the folder." }
+  check(d.mkdir()) { tr("error.folderCreate") }
   Store.changed()
   Folder(d.name, d.path)
 }
@@ -154,7 +154,6 @@ fun adoptTemp(tmp: File, base: String, ext: String, folder: String? = null): Sav
   val f = freeFile(base, ext, folder?.let(::File) ?: rootFolder())
   if (!tmp.renameTo(f)) { tmp.copyTo(f); tmp.delete() }
   Store.changed()
-  Documents.enqueue(f)
   f.toSaved()
 }
 
@@ -336,7 +335,7 @@ suspend fun pickPdfs(multi: Boolean): List<Picked> {
 suspend fun pickImages(multi: Boolean, maxItems: Int = Int.MAX_VALUE): List<Picked> {  val req = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
   val uris = if (multi) awaitResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems), req)
   else listOfNotNull(awaitResult(ActivityResultContracts.PickVisualMedia(), req))
-  if (uris.size > maxItems) fail("Choose at most $maxItems photos.")
+  if (uris.size > maxItems) fail(tr("error.photoLimit", maxItems))
   return withContext(Dispatchers.IO) { uris.mapNotNull { copyIn(it, "image.jpg") } }
 }
 

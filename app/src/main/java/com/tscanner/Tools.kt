@@ -127,10 +127,10 @@ private val NOT_STEPS = setOf(
 fun stepTools() = TOOLS.filter { it.id !in NOT_STEPS }
 
 private fun runWorkflow(files: List<Named>, steps: List<WorkflowStep>): List<Output> {
-  if (steps.isEmpty()) fail("Add at least one step.")
+  if (steps.isEmpty()) fail(tr("error.workflowEmpty"))
   var cur = files.map { Named(it.name.replace(Regex("\\.pdf$", RegexOption.IGNORE_CASE), ""), it.bytes) }
   for (step in steps) {
-    val t = toolById(step.op) ?: fail("A step in this workflow is no longer available. Remove it and try again.")
+    val t = toolById(step.op) ?: fail(tr("error.workflowStep"))
     val opts = JsonObject(step.opts + (t.step?.fixed ?: NoOpts))
     if (t.input == Input.Pdfs) {
       val base = cur[0].name
@@ -149,27 +149,27 @@ val TOOLS: List<Tool> = listOf(
   Tool(
     "scan", 0, "Scan Document", "Use your camera to scan any document and export it as a PDF, processed on your phone.",
     "Create PDF", "Building PDF", Input.Images,
-  ) { _, _ -> fail("Open the scanner from the Scan button.") }, // the scanner builds its own PDF
+  ) { _, _ -> fail(tr("error.openScanner")) }, // the scanner builds its own PDF
   Tool(
     "idPhoto", 0, "ID Photo", "Crop a portrait to an ID or passport photo size and save it as a JPEG on this phone.",
     "Save JPEG", "Saving photo", Input.Images, noPreview = true,
-  ) { _, _ -> fail("Open ID Photo to crop and save a portrait.") },
+  ) { _, _ -> fail(tr("error.openIdPhoto")) },
   Tool(
     "collage", 0, "Photo Collage", "Arrange up to six photos and save a JPEG on this phone.",
     "Save JPEG", "Building collage", Input.Images, noPreview = true,
-  ) { _, _ -> fail("Open Photo Collage to arrange your photos.") },
+  ) { _, _ -> fail(tr("error.openCollage")) },
   Tool(
     "barcode", 0, "QR & Barcode", "Read codes from the live scanner or an image, offline.",
     "Read code", "Reading", Input.Images, noPreview = true,
-  ) { _, _ -> fail("Open QR & Barcode to read a code.") },
+  ) { _, _ -> fail(tr("error.openBarcode")) },
   Tool(
     "tableExcel", 4, "Scan Table to Excel", "Extract one straight, fully ruled table from the first PDF page into an editable spreadsheet.",
     "Create Excel", "Reading table", Input.Pdf, noPreview = true,
-  ) { _, _ -> fail("Open Scan Table to Excel to convert a PDF.") },
+  ) { _, _ -> fail(tr("error.openTable")) },
   Tool(
     "translate", 4, "Translate Text", "Read PDF or photo text offline, then compare it with a translation you paste back from a translation app.",
     "Read text", "Reading text", Input.Pdf, noPreview = true,
-  ) { _, _ -> fail("Open Translate Text to extract and compare text.") },
+  ) { _, _ -> fail(tr("error.openTranslate")) },
   // Convert: the offline conversions CamScanner advertises, rebuilt on this app's own engine. Fidelity limits are
   // stated in each description — text runs, tables and pictures travel; complex layouts do not.
   Tool(
@@ -183,19 +183,19 @@ val TOOLS: List<Tool> = listOf(
   Tool(
     "imageToText", 5, "Image to Text", "Read text from up to 40 photos with on-device OCR and save it as a .txt file.",
     "Extract text", "Reading photos", Input.Images, noPreview = true,
-  ) { _, _ -> fail("Choose photos to read.") },
+  ) { _, _ -> fail(tr("error.choosePhotosRead")) },
   Tool(
     "imageToWord", 5, "Image to Word", "Read photos with on-device OCR and save the text as an editable .docx.",
     "Create Word", "Reading photos", Input.Images, noPreview = true,
-  ) { _, _ -> fail("Choose photos to read.") },
+  ) { _, _ -> fail(tr("error.choosePhotosRead")) },
   Tool(
     "imageToExcel", 5, "Image to Excel", "Extract one straight, fully ruled table from a photo into an editable spreadsheet.",
     "Create Excel", "Reading table", Input.Images, noPreview = true,
-  ) { _, _ -> fail("Choose a photo of a table.") },
+  ) { _, _ -> fail(tr("error.chooseTablePhoto")) },
   Tool(
     "imagesToPpt", 5, "Images to PowerPoint", "Put up to 40 photos on slides, one picture per slide, and share the .pptx.",
     "Create PPT", "Building slides", Input.Images, noPreview = true,
-  ) { _, _ -> fail("Choose photos to put on slides.") },
+  ) { _, _ -> fail(tr("error.chooseSlidePhotos")) },
   Tool(
     "officeToPdf", 5, "Word, Excel & PPT to PDF", "Convert a .docx, .xlsx or .pptx into a PDF on this phone. Simple layouts travel: document text and page breaks, sheet values, slide text boxes and pictures. Formatting, merged cells and shapes are simplified.",
     "Create PDF", "Converting", Input.Office,
@@ -286,13 +286,13 @@ val TOOLS: List<Tool> = listOf(
     "Apply", "Writing on the pages", Input.Pdf,
     run = one("signed") { b, o ->
       val items = o.get<List<SignItem>>("items") ?: emptyList()
-      if (items.isEmpty()) fail("Add some text or a picture to a page first.")
+      if (items.isEmpty()) fail(tr("error.addTextPicture"))
       val images = HashMap<String, ByteArray>()
       for (it in items) {
         if (it.kind != "image" || it.uri in images) continue
         // A resumed draft can point at a picture the OS has since cleared from the cache.
         val f = File(pathOf(it.uri))
-        if (!f.exists()) fail("A picture you added on page ${it.page + 1} is no longer available. Remove it and add it again.")
+        if (!f.exists()) fail(tr("error.missingPicture", it.page + 1))
         images[it.uri] = f.readBytes()
       }
       fillSign(b, items, images)
@@ -312,7 +312,7 @@ val TOOLS: List<Tool> = listOf(
     "Redact PDF", "Blacking out", Input.Pdf,
   ) { files, o ->
     val boxes = o.get<Map<String, List<List<Float>>>>("boxes") ?: emptyMap()
-    if (boxes.isEmpty()) fail("Drag across at least one area to black it out.")
+    if (boxes.isEmpty()) fail(tr("error.redactArea"))
     listOf(Output("redacted", redactPdf(files[0].bytes, boxes)))
   },
   Tool(
@@ -324,7 +324,7 @@ val TOOLS: List<Tool> = listOf(
   Tool(
     "batchOcr", 4, "Batch OCR", "Make several scanned PDFs searchable on this phone. Each result is saved separately.",
     "Run batch OCR", "Reading PDFs", Input.Pdfs, min = 1, noPreview = true,
-  ) { _, _ -> fail("Open Batch OCR to process several PDFs.") },
+  ) { _, _ -> fail(tr("error.openBatchOcr")) },
   Tool(
     "unlock", 4, "Remove Password", "Save a copy of a locked PDF that opens without its password and has no restrictions.",
     "Remove password", "Unlocking", Input.Pdf, noPreview = true,
@@ -339,8 +339,8 @@ val TOOLS: List<Tool> = listOf(
     noPreview = true, opts = listOf(text("password", "Password", "", "Type a password", KeyboardType.Password)),
     run = one("protected") { b, o ->
       val pw = o.str("password")
-      if (pw.isEmpty()) fail("Enter a password.")
-      setPdfPassword(b, pw) ?: fail("This PDF already has a password.")
+      if (pw.isEmpty()) fail(tr("error.enterPassword"))
+      setPdfPassword(b, pw) ?: fail(tr("error.hasPassword"))
     },
   ),
 )

@@ -178,7 +178,6 @@ fun App() {
 
 @Composable
 private fun Root() {
-  LaunchedEffect(Unit) { Documents.run() }
   val controller = rememberNavController()
   val nav = remember { Nav(controller) }
   var agreed by remember { mutableStateOf(Terms.accepted()) } // read before the first frame: no flash of the terms
@@ -414,7 +413,7 @@ fun DarkSurfaceBars() {
 @Composable
 fun BackBar(label: String, onBack: () -> Unit) {
   Row(
-    Modifier.padding(top = 4.dp, bottom = 10.dp).offset(x = (-8).dp).tap(shape = CircleShape, scaleTo = 0.94f, label = "Back", onClick = onBack)
+    Modifier.padding(top = 4.dp, bottom = 10.dp).offset(x = (-8).dp).tap(shape = CircleShape, scaleTo = 0.94f, label = tr("viewer.back"), onClick = onBack)
       .padding(vertical = 6.dp, horizontal = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {

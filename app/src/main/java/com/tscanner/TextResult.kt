@@ -45,9 +45,9 @@ fun TextResultView(pdf: PdfRef, onClose: () -> Unit) {
     try {
       text = pdfText(pdf.path)
     } catch (e: UserError) {
-      failure = e.message ?: "No text could be read on these pages."
+      failure = e.message ?: tr("text.empty")
     } catch (_: Exception) {
-      failure = "No text could be read on these pages."
+      failure = tr("text.empty")
     }
   }
   val save: (String) -> Unit = { kind ->
@@ -57,7 +57,7 @@ fun TextResultView(pdf: PdfRef, onClose: () -> Unit) {
         val s = exportScan(pdf, kind)
         nav.viewer(s.path, s.name)
       } catch (e: UserError) {
-        Toast.makeText(appContext, e.message ?: "Saving failed.", Toast.LENGTH_LONG).show()
+        Toast.makeText(appContext, e.message ?: tr("common.saveError"), Toast.LENGTH_LONG).show()
       } finally {
         busy = ""
       }
@@ -66,24 +66,24 @@ fun TextResultView(pdf: PdfRef, onClose: () -> Unit) {
 
   Column(Modifier.fillMaxSize().background(ScanUi.bg).statusBarsPadding().navigationBarsPadding()) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-      Tap(I.arrowLeft, "Back", onClick = onClose)
-      T("Extracted Text", Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f))
-      T("${text?.length ?: 0} chars", Type.small, ScanUi.dim, Modifier.padding(end = 16.dp))
+      Tap(I.arrowLeft, tr("viewer.back"), onClick = onClose)
+      T(tr("text.title"), Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f))
+      T(tr("text.chars", text?.length ?: 0), Type.small, ScanUi.dim, Modifier.padding(end = 16.dp))
     }
     Box(Modifier.weight(1f).fillMaxWidth()) {
       val read = text
       when {
         failure.isNotEmpty() -> T(failure, Type.med, ScanUi.dim, Modifier.align(Alignment.Center).padding(30.dp), align = TextAlign.Center)
         read == null -> Box(Modifier.align(Alignment.Center)) { Spinner(ScanUi.accent) }
-        read.isBlank() -> T("No text could be read on these pages. Try a sharper photo.", Type.med, ScanUi.dim, Modifier.align(Alignment.Center).padding(30.dp), align = TextAlign.Center)
+        read.isBlank() -> T(tr("text.emptyHelp"), Type.med, ScanUi.dim, Modifier.align(Alignment.Center).padding(30.dp), align = TextAlign.Center)
         else -> SelectionContainer(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 16.dp)) {
           T(read, Type.med.copy(fontSize = 15.sp), ScanUi.text)
         }
       }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Btn("Save as TXT", Modifier.weight(1f), I.fileDocumentOutline, BtnKind.Secondary, busy = busy == "text", enabled = text != null && busy.isEmpty(), height = 46.dp) { save("text") }
-      Btn("Save as Word", Modifier.weight(1f), I.fileWordOutline, busy = busy == "word", enabled = text != null && busy.isEmpty(), height = 46.dp) { save("word") }
+      Btn(tr("text.saveTxt"), Modifier.weight(1f), I.fileDocumentOutline, BtnKind.Secondary, busy = busy == "text", enabled = text != null && busy.isEmpty(), height = 46.dp) { save("text") }
+      Btn(tr("text.saveWord"), Modifier.weight(1f), I.fileWordOutline, busy = busy == "word", enabled = text != null && busy.isEmpty(), height = 46.dp) { save("word") }
     }
     Spacer(Modifier.size(2.dp))
   }

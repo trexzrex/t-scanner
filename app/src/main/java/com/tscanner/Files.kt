@@ -197,13 +197,7 @@ fun FilesTab() {
     } else {
       LargeTitle(tr("files.title"), when (place) { Place.Drive -> tr("files.driveSync"); Place.Phone -> tr("files.pdfsOnPhone"); Place.Saved -> subtitle })
     }
-    if (place == Place.Saved) {
-      T(tr(if (Documents.busy) "documents.busy" else "documents.auto"), Type.body, c.sub, Modifier.padding(vertical = 10.dp))
-      if (Documents.failed) {
-        T(tr("documents.failed"), Type.body, c.sub, Modifier.padding(bottom = 8.dp))
-        Btn(tr("documents.retry"), Modifier.fillMaxWidth(), kind = BtnKind.Secondary, busy = Documents.busy) { Documents.retry() }
-      }
-    }
+    if (place == Place.Saved) T(tr("documents.manual"), Type.body, c.sub, Modifier.padding(vertical = 10.dp))
 
     // Saved / Phone / Google Drive, only at the top level: inside a folder the subtitle already says which side it is.
     if (folderName == null) {

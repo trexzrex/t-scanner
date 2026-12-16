@@ -53,6 +53,6 @@ class MarkdownTest {
     try {
       mdBlocks("   ")
       throw AssertionError("expected UserError")
-    } catch (e: UserError) { assertEquals("This file has no readable Markdown text.", e.message) }
+    } catch (e: UserError) { assertEquals(tr("error.markdown"), e.message) }
   }
 }

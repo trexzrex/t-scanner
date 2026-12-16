@@ -29,7 +29,7 @@ internal fun xesc(s: String) = buildString {
 
 /** A .pptx with one full-slide picture per slide. Slides keep their page's own aspect, like scanned pages do. */
 internal fun slidesToPptx(slides: List<PptxSlide>): ByteArray {
-  if (slides.isEmpty()) fail("Nothing to put in the presentation.")
+  if (slides.isEmpty()) fail(tr("error.noSlides"))
   val bytes = ByteArrayOutputStream()
   ZipOutputStream(bytes).use { zip ->
     fun part(name: String, body: () -> String) {
@@ -275,7 +275,7 @@ internal fun xlsxSheetRows(sheetXml: String, sharedStrings: List<String>): List<
 /** The presentation's slide size in points. */
 internal fun pptxSlideSize(presentationXml: String): Pair<Float, Float> {
   val m = Regex("<p:sldSz\\s+cx=\"(\\d+)\"\\s+cy=\"(\\d+)\"").find(presentationXml)
-    ?: fail("This PowerPoint file has no slide size we can read.")
+    ?: fail(tr("error.slideSize"))
   return m.groupValues[1].toFloat() / EMU_PT to m.groupValues[2].toFloat() / EMU_PT
 }
 
@@ -328,7 +328,7 @@ internal class MdBlock(val text: String, val size: Float, val bold: Boolean) {
 
 /** A markdown document's blocks in order: headings, list items, code lines and paragraphs. Inline markup is stripped. */
 internal fun mdBlocks(md: String): List<MdBlock> {
-  if (md.isBlank()) fail("This file has no readable Markdown text.")
+  if (md.isBlank()) fail(tr("error.markdown"))
   val blocks = mutableListOf<MdBlock>()
   var inCode = false
   for (raw in md.lines()) {
@@ -351,7 +351,7 @@ internal fun mdBlocks(md: String): List<MdBlock> {
       else -> blocks.add(MdBlock(mdInline(t), 11f, false))
     }
   }
-  if (blocks.isEmpty()) fail("This file has no readable Markdown text.")
+  if (blocks.isEmpty()) fail(tr("error.markdown"))
   return blocks
 }
 

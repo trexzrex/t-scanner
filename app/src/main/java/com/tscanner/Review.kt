@@ -155,12 +155,12 @@ fun Review(
     AnimatedContent(selecting, label = "bar", transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }) { sel ->
       Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (sel) {
-          Tap(I.close, "Cancel selection") { selected = emptyList() }
-          T("${selected.size} selected", Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f))
-          T("Select all", Type.bold, ScanUi.accent, Modifier.tap { selected = pages.map { it.id } }.padding(horizontal = 12.dp, vertical = 12.dp))
+          Tap(I.close, tr("review.cancelSelection")) { selected = emptyList() }
+          T(tr("review.selected", selected.size), Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f))
+          T(tr("review.selectAll"), Type.bold, ScanUi.accent, Modifier.tap { selected = pages.map { it.id } }.padding(horizontal = 12.dp, vertical = 12.dp))
         } else {
-          Tap(I.arrowLeft, "Back", onClick = onClose)
-          Row(Modifier.weight(1f).tap(scaleTo = 0.97f, label = "Rename") { modal = "rename" }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+          Tap(I.arrowLeft, tr("viewer.back"), onClick = onClose)
+          Row(Modifier.weight(1f).tap(scaleTo = 0.97f, label = tr("files.rename")) { modal = "rename" }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             T(doc.name, Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f, fill = false), maxLines = 1)
             Spacer(Modifier.size(6.dp))
             Icon(I.pencilOutline, 15.dp, ScanUi.dim)
@@ -173,7 +173,7 @@ fun Review(
           ) {
             if (!ready) Spinner(ScanUi.onAccent, 16.dp) else Icon(I.filePdfBox, 18.dp, ScanUi.onAccent)
             Spacer(Modifier.size(6.dp))
-            T(if (doc.driveId != null) tr("files.driveSave") else if (doc.pdf != null) "Update PDF" else "Save PDF", Type.bold, ScanUi.onAccent)
+            T(tr(if (doc.driveId != null) "files.driveSave" else if (doc.pdf != null) "review.updatePdf" else "review.savePdf"), Type.bold, ScanUi.onAccent)
           }
         }
       }
@@ -219,7 +219,7 @@ fun Review(
       }
       if (!selecting) item {
         Box(
-          Modifier.size(62.dp, 76.dp).tap(scaleTo = 0.92f, label = "Add pages", onClick = onAddMore).border(2.dp, ScanUi.accent.copy(alpha = 0.45f), RoundedCornerShape(8.dp)),
+          Modifier.size(62.dp, 76.dp).tap(scaleTo = 0.92f, label = tr("review.addPages"), onClick = onAddMore).border(2.dp, ScanUi.accent.copy(alpha = 0.45f), RoundedCornerShape(8.dp)),
           contentAlignment = Alignment.Center,
         ) { Icon(I.plus, 24.dp, ScanUi.accent) }
       }
@@ -240,9 +240,9 @@ fun Review(
             editShots(pages.map { it.id }) { s, _ -> s.copy(brightness = current.shots[0].brightness, contrast = current.shots[0].contrast) }
           }
           "resize" -> Column {
-            SheetHead("Page size") { ApplyAll(current.size) { editPages(pages.map { it.id }) { it.copy(size = current.size) } } }
+            SheetHead(tr("tool.option.pageSize")) { ApplyAll(current.size) { editPages(pages.map { it.id }) { it.copy(size = current.size) } } }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              PAGE_SIZES.forEach { (size, label) -> DarkChip(label, current.size == size) { editPages(targets) { it.copy(size = size) } } }
+              PAGE_SIZES.forEach { (size, label) -> DarkChip(toolOptionText(label), current.size == size) { editPages(targets) { it.copy(size = size) } } }
             }
           }
         }
@@ -259,9 +259,9 @@ fun Review(
       if (ref != null) ref else exportPdf(doc).also { setDoc { it } }.pdf!!
     }
     val quickJobs: List<Triple<Int, String, String>> = when (pages.firstOrNull()?.kind) {
-      "slide" -> listOf(Triple(I.filePowerpointOutline, "Save as PowerPoint", "ppt"))
-      "text" -> listOf(Triple(I.textRecognition, "Extract Text", "extract"))
-      "table" -> listOf(Triple(I.fileExcelOutline, "Save as Excel", "excel"))
+      "slide" -> listOf(Triple(I.filePowerpointOutline, tr("review.powerPoint"), "ppt"))
+      "text" -> listOf(Triple(I.textRecognition, tr("review.extract"), "extract"))
+      "table" -> listOf(Triple(I.fileExcelOutline, tr("review.excel"), "excel"))
       else -> emptyList()
     }
     if (quickJobs.isNotEmpty() && doc.driveId == null) {
@@ -290,7 +290,7 @@ fun Review(
                       }
                     }
                   } catch (e: UserError) {
-                    Toast.makeText(appContext, e.message ?: "Couldn't prepare the PDF.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(appContext, e.message ?: tr("review.prepareError"), Toast.LENGTH_LONG).show()
                   }
                 }
               })
@@ -334,7 +334,7 @@ fun Review(
         ) {
           val pill by animateColorAsState(if (active) ScanUi.accentSoft else Color.Transparent, label = "toolPill")
           Box(Modifier.size(48.dp, 30.dp).background(pill, CircleShape), contentAlignment = Alignment.Center) { Icon(glyph, 24.dp, tint) }
-          T(label, Type.med.copy(fontSize = 11.5.sp), tint, Modifier.padding(top = 3.dp))
+          T(toolOptionText(label), Type.med.copy(fontSize = 11.5.sp), tint, Modifier.padding(top = 3.dp))
         }
       }
     }
@@ -353,10 +353,10 @@ fun Review(
       Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
           Spacer(Modifier.size(48.dp))
-          T("Reorder pages", Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f), align = TextAlign.Center)
-          T("Done", Type.bold, ScanUi.accent, Modifier.tap { modal = "" }.padding(12.dp))
+          T(tr("review.reorderPages"), Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f), align = TextAlign.Center)
+          T(tr("viewer.done"), Type.bold, ScanUi.accent, Modifier.tap { modal = "" }.padding(12.dp))
         }
-        T("Hold a page and drag it to a new spot.", Type.small, ScanUi.dim, Modifier.fillMaxWidth(), align = TextAlign.Center)
+        T(tr("review.reorderHelp"), Type.small, ScanUi.dim, Modifier.fillMaxWidth(), align = TextAlign.Center)
         val scroll = rememberScrollState()
         val holder = remember { ScreenScroll(scroll) }
         androidx.compose.runtime.CompositionLocalProvider(LocalScreenScroll provides holder) {
@@ -375,12 +375,12 @@ fun Review(
       }
     }
     "delete" -> ConfirmDialog(
-      if (targets.size > 1) "Delete ${targets.size} pages?" else "Delete this page?", "This removes the page from the scan. It can't be undone.", "Delete",
+      if (targets.size > 1) tr("review.deletePages", targets.size) else tr("review.deletePage"), tr("review.deleteHelp"), tr("files.delete"),
       danger = true, onDismiss = { modal = "" }, onConfirm = removePages,
     )
     "reset" -> ConfirmDialog(
-      if (targets.size > 1) "Reset ${targets.size} pages?" else "Reset this page?",
-      "Crop goes back to the detected edges, and rotation, filter, brightness, contrast, cleanup and markup are cleared.", "Reset", onDismiss = { modal = "" },
+      if (targets.size > 1) tr("review.resetPages", targets.size) else tr("review.resetPage"),
+      tr("review.resetHelp"), tr("review.reset"), onDismiss = { modal = "" },
     ) {
       editShots(targets) { sh, p -> sh.withDefaults(p.kind, sh.detected) }
       selected = emptyList()
@@ -399,16 +399,16 @@ fun Review(
           } finally { tmp.delete() }
         } catch (e: UserError) {
           modal = ""
-          Toast.makeText(appContext, e.message ?: "Couldn't read the table.", Toast.LENGTH_LONG).show()
+          Toast.makeText(appContext, e.message ?: tr("review.tableError"), Toast.LENGTH_LONG).show()
         }
       }
     }
-    "rename" -> PromptDialog("Rename scan", doc.name, onClose = { modal = "" }) { name -> setDoc { it.copy(name = name) } }
+    "rename" -> PromptDialog(tr("review.rename"), doc.name, onClose = { modal = "" }) { name -> setDoc { it.copy(name = name) } }
     "export" -> FullSheet({ modal = "" }, ScanUi.bg) {
       Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-          Tap(I.close, "Close") { modal = "" }
-          T("Export", Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f), align = TextAlign.Center)
+          Tap(I.close, tr("common.close")) { modal = "" }
+          T(tr("review.export"), Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f), align = TextAlign.Center)
           Spacer(Modifier.size(48.dp))
         }
         val pdf = doc.pdf
@@ -447,9 +447,9 @@ fun Review(
             ) {
               Icon(glyph, 22.dp, if (isQuick) ScanUi.accent else ScanUi.text)
               Spacer(Modifier.size(14.dp))
-              T(label, if (isQuick) Type.bold else Type.med, if (isQuick) ScanUi.accent else ScanUi.text, Modifier.weight(1f))
+              T(toolOptionText(label), if (isQuick) Type.bold else Type.med, if (isQuick) ScanUi.accent else ScanUi.text, Modifier.weight(1f))
               if (isQuick) {
-                T("Recommended", Type.label.copy(fontSize = 11.sp), ScanUi.onAccent, Modifier.background(ScanUi.accent, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp))
+                T(tr("review.recommended"), Type.label.copy(fontSize = 11.sp), ScanUi.onAccent, Modifier.background(ScanUi.accent, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp))
                 Spacer(Modifier.size(10.dp))
               }
               if (busy) Spinner(ScanUi.accent, 18.dp)
@@ -509,7 +509,7 @@ private fun ApplyAll(key: Any, onClick: () -> Unit) {
   var done by remember(key) { mutableStateOf(false) }
   val bg by animateColorAsState(if (done) ScanUi.accent else ScanUi.raised, label = "applied")
   T(
-    if (done) "Applied to all pages" else "Apply to all pages", Type.med.copy(fontSize = 13.sp), if (done) ScanUi.onAccent else ScanUi.accent,
+    tr(if (done) "review.appliedAll" else "review.applyAll"), Type.med.copy(fontSize = 13.sp), if (done) ScanUi.onAccent else ScanUi.accent,
     Modifier.tap(shape = CircleShape, scaleTo = 0.94f) { onClick(); done = true }.background(bg, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
   )
 }
@@ -532,14 +532,14 @@ private fun FiltersSheet(shot: Shot, all: Boolean, onPick: (String) -> Unit, onT
     }
   }
   Column {
-    SheetHead("Filters") {
+    SheetHead(tr("review.filters")) {
       Row(Modifier.tap(scaleTo = 0.95f, onClick = onToggleAll), verticalAlignment = Alignment.CenterVertically) {
         Box(
           Modifier.size(20.dp).background(if (all) ScanUi.accent else Color.Transparent, RoundedCornerShape(5.dp)).border(2.dp, if (all) ScanUi.accent else ScanUi.dim, RoundedCornerShape(5.dp)),
           contentAlignment = Alignment.Center,
         ) { if (all) Icon(I.check, 14.dp, ScanUi.onAccent) }
         Spacer(Modifier.size(8.dp))
-        T("Apply to all pages", Type.med.copy(fontSize = 13.sp), if (all) ScanUi.accent else ScanUi.text)
+        T(tr("review.applyAll"), Type.med.copy(fontSize = 13.sp), if (all) ScanUi.accent else ScanUi.text)
       }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -551,7 +551,7 @@ private fun FiltersSheet(shot: Shot, all: Boolean, onPick: (String) -> Unit, onT
             val bmp = rememberBitmap(previews[f], 300)
             if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Spinner(ScanUi.dim, 18.dp)
           }
-          T(label, Type.med.copy(fontSize = 11.5.sp), if (on) ScanUi.accent else ScanUi.text, Modifier.padding(top = 6.dp), align = TextAlign.Center)
+          T(toolOptionText(label), Type.med.copy(fontSize = 11.5.sp), if (on) ScanUi.accent else ScanUi.text, Modifier.padding(top = 6.dp), align = TextAlign.Center)
         }
       }
     }
@@ -561,11 +561,11 @@ private fun FiltersSheet(shot: Shot, all: Boolean, onPick: (String) -> Unit, onT
 @Composable
 private fun AdjustSheet(shot: Shot, onCommit: (Float, Float) -> Unit, onApplyAll: () -> Unit) {
   Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    ScanSlider("Brightness", shot.brightness) { onCommit(it, shot.contrast) }
-    ScanSlider("Contrast", shot.contrast) { onCommit(shot.brightness, it) }
+    ScanSlider(tr("review.brightness"), shot.brightness) { onCommit(it, shot.contrast) }
+    ScanSlider(tr("review.contrast"), shot.contrast) { onCommit(shot.brightness, it) }
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.weight(1f)) { ApplyAll("${shot.brightness},${shot.contrast}", onApplyAll) }
-      T("Reset", Type.bold, ScanUi.accent, Modifier.tap { onCommit(0f, 0f) }.padding(8.dp))
+      T(tr("review.reset"), Type.bold, ScanUi.accent, Modifier.tap { onCommit(0f, 0f) }.padding(8.dp))
     }
   }
 }
@@ -637,7 +637,7 @@ private fun CropEditor(page: ScanPage, onCancel: () -> Unit, onDone: (List<List<
   val setSide = { cs: List<Float>? -> all = all.mapIndexed { i, x -> if (i == side) cs ?: FULL_CORNERS else x } }
   FullSheet(onCancel, ScanUi.bg) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-      EditorBar("Crop", onCancel) {
+      EditorBar(tr("review.crop"), onCancel) {
         onDone(all.mapIndexed { i, cs -> if (same(cs, FULL_CORNERS)) null else if (same(cs, page.shots[i].corners)) page.shots[i].corners else cs })
       }
       if (page.shots.size > 1) SideTabs(side) { side = it }
@@ -709,9 +709,9 @@ private fun CropEditor(page: ScanPage, onCancel: () -> Unit, onDone: (List<List<
         }
       }
       Row(Modifier.fillMaxWidth().background(ScanUi.panel).padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceAround) {
-        EditorAction(I.autoFix, "Auto-detect", shot.detected != null) { setSide(shot.detected) }
-        EditorAction(I.fullscreen, "No crop") { setSide(null) }
-        EditorAction(I.restore, "Reset") { setSide(shot.corners) }
+        EditorAction(I.autoFix, tr("review.autoDetect"), shot.detected != null) { setSide(shot.detected) }
+        EditorAction(I.fullscreen, tr("review.noCrop")) { setSide(null) }
+        EditorAction(I.restore, tr("review.reset")) { setSide(shot.corners) }
       }
     }
   }
@@ -720,9 +720,9 @@ private fun CropEditor(page: ScanPage, onCancel: () -> Unit, onDone: (List<List<
 @Composable
 private fun EditorBar(title: String, onCancel: () -> Unit, onDone: () -> Unit) {
   Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-    T("Cancel", Type.item, ScanUi.text, Modifier.tap(onClick = onCancel).padding(14.dp))
+    T(tr("files.cancel"), Type.item, ScanUi.text, Modifier.tap(onClick = onCancel).padding(14.dp))
     T(title, Type.bold.copy(fontSize = 16.sp), ScanUi.text, Modifier.weight(1f), align = TextAlign.Center)
-    T("Done", Type.bold.copy(fontSize = 15.sp), ScanUi.accent, Modifier.tap(onClick = onDone).padding(14.dp))
+    T(tr("viewer.done"), Type.bold.copy(fontSize = 15.sp), ScanUi.accent, Modifier.tap(onClick = onDone).padding(14.dp))
   }
 }
 
@@ -730,7 +730,7 @@ private fun EditorBar(title: String, onCancel: () -> Unit, onDone: () -> Unit) {
 private fun SideTabs(side: Int, onPick: (Int) -> Unit) {
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
     Row(Modifier.background(ScanUi.raised, CircleShape).padding(3.dp)) {
-      listOf("Front", "Back").forEachIndexed { i, label ->
+      listOf(tr("review.front"), tr("review.back")).forEachIndexed { i, label ->
         val bg by animateColorAsState(if (side == i) ScanUi.accent else Color.Transparent, label = "side")
         T(label, Type.med, if (side == i) ScanUi.onAccent else ScanUi.dim, Modifier.tap(scaleTo = 0.94f) { onPick(i) }.background(bg, CircleShape).padding(horizontal = 20.dp, vertical = 6.dp))
       }
@@ -812,17 +812,17 @@ private fun DrawEditor(page: ScanPage, mode: String, onCancel: () -> Unit, onDon
 
   FullSheet(onCancel, ScanUi.bg) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-      EditorBar(if (mode == "cleanup") "Cleanup" else "Markup", onCancel) { onDone(all) }
+      EditorBar(tr(if (mode == "cleanup") "review.cleanup" else "review.markup"), onCancel) { onDone(all) }
       Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { if (page.shots.size > 1) SideTabs(side) { side = it } }
-        SmallAction(I.undo, "Undo", all[side].isNotEmpty()) { all = all.mapIndexed { i, l -> if (i == side) l.dropLast(1) else l } }
+        SmallAction(I.undo, tr("editor.undo"), all[side].isNotEmpty()) { all = all.mapIndexed { i, l -> if (i == side) l.dropLast(1) else l } }
         Spacer(Modifier.size(4.dp))
-        SmallAction(I.deleteSweepOutline, "Clear", all[side].isNotEmpty()) { all = all.mapIndexed { i, l -> if (i == side) emptyList() else l } }
+        SmallAction(I.deleteSweepOutline, tr("editor.clear"), all[side].isNotEmpty()) { all = all.mapIndexed { i, l -> if (i == side) emptyList() else l } }
       }
       BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         val b = base
         if (b == null || bmp == null) {
-          if (baseError) T("Couldn’t load page.", Type.item, ScanUi.text) else Spinner(ScanUi.accent)
+          if (baseError) T(tr("review.loadError"), Type.item, ScanUi.text) else Spinner(ScanUi.accent)
           return@BoxWithConstraints
         }
         val k = min((maxWidth.value - 24) / b.width, (maxHeight.value - 24) / b.height)
@@ -864,11 +864,11 @@ private fun DrawEditor(page: ScanPage, mode: String, onCancel: () -> Unit, onDon
       Column(Modifier.fillMaxWidth().background(ScanUi.panel).padding(vertical = 6.dp)) {
         if (mode == "cleanup") {
           Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            T("Colored ink", Type.bold, ScanUi.text, Modifier.weight(1f))
+            T(tr("review.coloredInk"), Type.bold, ScanUi.text, Modifier.weight(1f))
             if (inkEdits.isEmpty()) {
-              SmallAction(I.autoFix, "Preview cleanup", true) { live = null; showInkPreview = true }
+              SmallAction(I.autoFix, tr("review.previewCleanup"), true) { live = null; showInkPreview = true }
             } else {
-              SmallAction(I.restore, "Restore ink", true) { setSideStrokes(all[side].filterNot { it.shape == COLORED_INK_CLEANUP }) }
+              SmallAction(I.restore, tr("review.restoreInk"), true) { setSideStrokes(all[side].filterNot { it.shape == COLORED_INK_CLEANUP }) }
             }
           }
         }
@@ -880,13 +880,13 @@ private fun DrawEditor(page: ScanPage, mode: String, onCancel: () -> Unit, onDon
             Row(Modifier.tap(shape = CircleShape, scaleTo = 0.93f) { tool = i }.background(bg, CircleShape).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
               Icon(t.glyph, 20.dp, fg)
               Spacer(Modifier.size(6.dp))
-              T(t.label, Type.med.copy(fontSize = 13.sp), fg)
+              T(toolOptionText(t.label), Type.med.copy(fontSize = 13.sp), fg)
             }
           }
           Box(Modifier.size(0.6.dp, 26.dp).background(ScanUi.line))
           DRAW_SIZES.getValue(mode).indices.forEach { i ->
             Box(
-              Modifier.size(38.dp).tap(shape = CircleShape, scaleTo = 0.9f, label = "Size ${i + 1}") { size = i }.background(ScanUi.raised, CircleShape)
+              Modifier.size(38.dp).tap(shape = CircleShape, scaleTo = 0.9f, label = tr("review.size", i + 1)) { size = i }.background(ScanUi.raised, CircleShape)
                 .border(2.dp, if (size == i) ScanUi.accent else Color.Transparent, CircleShape),
               contentAlignment = Alignment.Center,
             ) { Box(Modifier.size((6 + i * 6).dp).background(ScanUi.text, CircleShape)) }
@@ -895,18 +895,18 @@ private fun DrawEditor(page: ScanPage, mode: String, onCancel: () -> Unit, onDon
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
           swatches.forEach { sw ->
             Box(
-              Modifier.tap(shape = CircleShape, scaleTo = 0.88f, label = if (sw == "auto") "Paper color" else sw) { color = sw }
+              Modifier.tap(shape = CircleShape, scaleTo = 0.88f, label = if (sw == "auto") tr("review.paperColor") else sw) { color = sw }
                 .border(2.dp, if (color == sw) ScanUi.accent else Color.Transparent, CircleShape).padding(3.dp),
             ) {
               Box(
                 Modifier.size(30.dp).background(hexToColor(if (sw == "auto") base?.bg ?: "#FFFFFF" else sw), CircleShape).border(1.dp, ScanUi.line, CircleShape),
                 contentAlignment = Alignment.Center,
-              ) { if (sw == "auto") T("Auto", Type.label.copy(fontSize = 8.5.sp), Color(0xFF333333)) }
+              ) { if (sw == "auto") T(tr("scan.auto"), Type.label.copy(fontSize = 8.5.sp), Color(0xFF333333)) }
             }
           }
           val custom = color !in swatches
           Box(
-            Modifier.tap(shape = CircleShape, scaleTo = 0.88f, label = "Choose a color") {
+            Modifier.tap(shape = CircleShape, scaleTo = 0.88f, label = tr("review.chooseColor")) {
               picking = !picking
               if (picking && !custom) setColor(shadeOf(hue, shade))
             }.border(2.dp, if (custom) ScanUi.accent else Color.Transparent, CircleShape).padding(3.dp),
@@ -917,13 +917,13 @@ private fun DrawEditor(page: ScanPage, mode: String, onCancel: () -> Unit, onDon
             }
           }
           Box(
-            Modifier.size(36.dp).tap(shape = CircleShape, scaleTo = 0.88f, label = "Pick a color from the page") { sampling = !sampling }
+            Modifier.size(36.dp).tap(shape = CircleShape, scaleTo = 0.88f, label = tr("review.sampleColor")) { sampling = !sampling }
               .background(if (sampling) ScanUi.accent else ScanUi.raised, CircleShape),
             contentAlignment = Alignment.Center,
           ) { Icon(I.eyedropper, 18.dp, if (sampling) ScanUi.onAccent else Color.White) }
           val hint = when {
-            sampling -> "Tap the page to use its color."
-            mode == "cleanup" -> "Paint over stains, fingers or marks. Auto uses the paper color."
+            sampling -> tr("review.sampleHelp")
+            mode == "cleanup" -> tr("review.cleanupHelp")
             else -> null
           }
           if (hint != null) T(hint, Type.small.copy(fontSize = 12.sp), if (sampling) ScanUi.accent else ScanUi.dim, Modifier.padding(start = 6.dp))
@@ -973,32 +973,32 @@ private fun InkCleanupPreview(shot: Shot, strokes: List<Stroke>, onCancel: () ->
 
   FullSheet(onCancel, ScanUi.bg) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-      SheetHead("Colored ink cleanup") {
-        Tap(I.close, "Cancel preview", onClick = onCancel)
+      SheetHead(tr("review.inkCleanup")) {
+        Tap(I.close, tr("review.cancelPreview"), onClick = onCancel)
       }
-      T("Best on mostly grayscale pages with blue or red ink. Black ink isn’t supported. Colored print may also be removed.",
+      T(tr("review.inkHelp"),
         Type.small, ScanUi.dim, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
       val preview = comparison
       val after = preview?.after
       Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
         when {
-          error -> T("Couldn’t generate a preview.", Type.item, ScanUi.text, align = TextAlign.Center)
+          error -> T(tr("review.previewError"), Type.item, ScanUi.text, align = TextAlign.Center)
           preview == null -> Spinner(ScanUi.accent)
           else -> Image(if (showAfter && after != null) after else preview.before,
-            if (showAfter && after != null) "After colored ink cleanup" else "Before colored ink cleanup",
+            tr(if (showAfter && after != null) "review.afterCleanup" else "review.beforeCleanup"),
             Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
       }
       if (after != null) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-          DarkChip("Before", !showAfter) { showAfter = false }
+          DarkChip(tr("review.before"), !showAfter) { showAfter = false }
           Spacer(Modifier.size(8.dp))
-          DarkChip("After", showAfter) { showAfter = true }
+          DarkChip(tr("review.after"), showAfter) { showAfter = true }
           Spacer(Modifier.weight(1f))
-          SmallAction(I.check, "Apply", true, onApply)
+          SmallAction(I.check, tr("review.apply"), true, onApply)
         }
       } else if (preview != null) {
-        T("No suitable blue or red marks found.", Type.item, ScanUi.text, Modifier.fillMaxWidth().padding(16.dp), align = TextAlign.Center)
+        T(tr("review.noInk"), Type.item, ScanUi.text, Modifier.fillMaxWidth().padding(16.dp), align = TextAlign.Center)
       }
     }
   }

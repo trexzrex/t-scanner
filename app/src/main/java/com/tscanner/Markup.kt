@@ -52,9 +52,9 @@ import java.util.UUID
 // Markup positions are page points from the top-left of the displayed page.
 
 enum class MarkKind(val label: String, val glyph: Int) {
-  Highlight("Highlight", I.marker),
-  Underline("Underline", I.formatUnderline),
-  Strike("Strike out", I.formatStrikethrough),
+  Highlight("markup.highlight", I.marker),
+  Underline("markup.underline", I.formatUnderline),
+  Strike("markup.strike", I.formatStrikethrough),
 }
 
 sealed interface Mark { val page: Int; val color: Int }
@@ -126,16 +126,16 @@ fun Modifier.penInput(state: PdfViewerState, color: Int, onLive: (InkMark?) -> U
 fun MarkupBar(hasSelection: Boolean, pen: Boolean, color: Int, onMark: (MarkKind) -> Unit, onPen: () -> Unit, onColor: (Int) -> Unit) {
   Column(Modifier.background(c.panel.copy(alpha = 0.95f), androidx.compose.foundation.shape.RoundedCornerShape(Radius.card)).padding(6.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      MarkKind.entries.forEach { k -> IconBtn(k.glyph, 22.dp, if (hasSelection) c.onPanel else c.onPanel.copy(alpha = 0.35f), k.label, enabled = hasSelection) { onMark(k) } }
+      MarkKind.entries.forEach { k -> IconBtn(k.glyph, 22.dp, if (hasSelection) c.onPanel else c.onPanel.copy(alpha = 0.35f), tr(k.label), enabled = hasSelection) { onMark(k) } }
       Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 24.dp).background(c.onPanel.copy(alpha = 0.2f)))
-      Box(Modifier.background(if (pen) c.accent else Color.Transparent, CircleShape)) { IconBtn(I.draw, 22.dp, if (pen) c.onInk else c.onPanel, if (pen) "Stop drawing" else "Draw") { onPen() } }
+      Box(Modifier.background(if (pen) c.accent else Color.Transparent, CircleShape)) { IconBtn(I.draw, 22.dp, if (pen) c.onInk else c.onPanel, tr(if (pen) "markup.stopDrawing" else "markup.draw")) { onPen() } }
     }
     if (pen) Row(
       Modifier.padding(top = 4.dp, start = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       INKS.forEach { ink ->
         Box(
-          Modifier.size(24.dp).tap(shape = CircleShape, scaleTo = 0.85f, label = "Pen colour") { onColor(ink) }.background(Color(ink), CircleShape)
+          Modifier.size(24.dp).tap(shape = CircleShape, scaleTo = 0.85f, label = tr("markup.penColour")) { onColor(ink) }.background(Color(ink), CircleShape)
             .border(if (ink == color) 2.5.dp else 1.dp, if (ink == color) c.onPanel else c.onPanel.copy(alpha = 0.3f), CircleShape),
         )
       }
@@ -148,7 +148,7 @@ internal data class SavedMarkKey(val page: Int, val id: String)
 internal data class SavedMark(
   val key: SavedMarkKey, val kind: MarkKind?, val color: Int, val x: Float, val y: Float,
 ) {
-  val label get() = kind?.label ?: "Pen stroke"
+  val label get() = kind?.label?.let(::tr) ?: tr("markup.penStroke")
 }
 
 // Versioned private dictionary on each mark stream. Page order comes from /Contents, not from the tag.

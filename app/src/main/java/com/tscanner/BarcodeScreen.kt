@@ -38,7 +38,7 @@ internal fun decodeBarcode(width: Int, height: Int, pixels: IntArray): Result? {
 
 internal fun copyToolText(context: Context, label: String, text: String) {
   context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
-  if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+  if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, tr("common.copied"), Toast.LENGTH_SHORT).show()
 }
 
 @Composable
@@ -50,10 +50,10 @@ fun BarcodeScreen() {
   var result by remember { mutableStateOf<Result?>(null) }
   var message by remember { mutableStateOf("") }
   Screen(bottom = 32.dp) {
-    BackBar("Tools") { nav.back() }
-    LargeTitle("QR & Barcode", "Read a code from a photo or point the live document scanner at it.")
-    Btn("Open scanner", Modifier.fillMaxWidth(), kind = BtnKind.Secondary, enabled = !busy) { nav.scan() }
-    Btn("Choose image", Modifier.fillMaxWidth().padding(top = 8.dp), busy = busy, enabled = !busy) {
+    BackBar(tr("nav.tools")) { nav.back() }
+    LargeTitle("QR & Barcode", tr("barcode.help"))
+    Btn(tr("barcode.open"), Modifier.fillMaxWidth(), kind = BtnKind.Secondary, enabled = !busy) { nav.scan() }
+    Btn(tr("barcode.choose"), Modifier.fillMaxWidth().padding(top = 8.dp), busy = busy, enabled = !busy) {
       scope.launch {
         busy = true
         try {
@@ -70,13 +70,13 @@ fun BarcodeScreen() {
               image.recycle()
             }
           }
-          if (result == null) message = "No readable code found. Try a sharper image with the full code visible."
+          if (result == null) message = tr("barcode.noCode")
         } catch (e: CancellationException) {
           throw e
         } catch (_: Exception) {
-          message = "Could not read this image."
+          message = tr("barcode.readError")
         } catch (_: OutOfMemoryError) {
-          message = "Image too large. Try a smaller copy."
+          message = tr("barcode.large")
         } finally {
           busy = false
         }
@@ -86,7 +86,7 @@ fun BarcodeScreen() {
     result?.let { code ->
       T(code.barcodeFormat.name.replace('_', ' '), Type.label, c.sub, Modifier.padding(top = 18.dp))
       SelectionContainer { T(code.text, Type.body, c.ink, Modifier.padding(vertical = 8.dp)) }
-      Btn("Copy result", Modifier.fillMaxWidth(), kind = BtnKind.Secondary) {
+      Btn(tr("common.copyResult"), Modifier.fillMaxWidth(), kind = BtnKind.Secondary) {
         copyToolText(context, "Barcode", code.text)
       }
     }

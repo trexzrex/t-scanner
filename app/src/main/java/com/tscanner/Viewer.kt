@@ -123,7 +123,7 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
       wrong = password != null
       asking = true
     } catch (_: Exception) {
-      problem = "This PDF couldn’t be opened. It may be damaged."
+      problem = tr("viewer.openError")
     }
   }
   val latest by rememberUpdatedState(doc)
@@ -234,7 +234,6 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
                 val linkedScan = linkedScanForReplacement(file)
                 FileRecovery.replace(file, tmp)
                 refreshScanPdfFingerprint(linkedScan, file)
-                Documents.enqueue(file)
               }
               null
             } else {
@@ -255,7 +254,7 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        markError = "Couldn't save the markup: ${e.message ?: "unknown error"}"
+        markError = tr("viewer.markupError", e.message ?: tr("viewer.unknownError"))
       } finally {
         saving = false
       }
@@ -267,26 +266,26 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
     AnimatedContent(if (marking) 2 else if (searching) 1 else 0, Modifier.statusBarsPadding(), label = "viewerBar", transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) }) { bar ->
       Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (bar == 2) {
-          IconBtn(I.close, label = "Close markup", enabled = !saving, onClick = closeMarkup)
-          T(if (editCount == 0) "Mark up" else plural(editCount, "change"), Type.bold, c.ink, Modifier.weight(1f).padding(horizontal = 4.dp), maxLines = 1)
-          IconBtn(I.undo, label = "Undo new mark", enabled = marks.isNotEmpty() && !saving) { marks.removeAt(marks.lastIndex) }
+          IconBtn(I.close, label = tr("viewer.closeMarkup"), enabled = !saving, onClick = closeMarkup)
+          T(if (editCount == 0) tr("viewer.markUp") else pluralTr(editCount, "word.change.one", "word.change.many"), Type.bold, c.ink, Modifier.weight(1f).padding(horizontal = 4.dp), maxLines = 1)
+          IconBtn(I.undo, label = tr("viewer.undoMark"), enabled = marks.isNotEmpty() && !saving) { marks.removeAt(marks.lastIndex) }
           Btn(if (driveId == null) tr("files.save") else tr("files.driveSave"), icon = I.check, busy = saving, enabled = editCount > 0, height = 40.dp, onClick = saveMarks)
         } else if (bar == 1) {
-          IconBtn(I.arrowLeft, label = "Close search") { searching = false; query = "" }
-          Field(query, { query = it }, Modifier.weight(1f), "Search in this PDF", focus = searchFocus)
+          IconBtn(I.arrowLeft, label = tr("viewer.closeSearch")) { searching = false; query = "" }
+          Field(query, { query = it }, Modifier.weight(1f), tr("viewer.searchPdf"), focus = searchFocus)
           T(
             when { query.isBlank() -> ""; !searched -> "…"; matches.isEmpty() -> "0"; else -> "${at + 1}/${matches.size}" },
             Type.num, c.sub, Modifier.padding(horizontal = 6.dp),
           )
-          IconBtn(I.chevronUp, label = "Previous match", enabled = matches.isNotEmpty()) { at = (at - 1 + matches.size) % matches.size }
-          IconBtn(I.chevronDown, label = "Next match", enabled = matches.isNotEmpty()) { at = (at + 1) % matches.size }
+          IconBtn(I.chevronUp, label = tr("viewer.previousMatch"), enabled = matches.isNotEmpty()) { at = (at - 1 + matches.size) % matches.size }
+          IconBtn(I.chevronDown, label = tr("viewer.nextMatch"), enabled = matches.isNotEmpty()) { at = (at + 1) % matches.size }
         } else {
-          IconBtn(I.arrowLeft, label = "Back") { nav.back() }
+          IconBtn(I.arrowLeft, label = tr("viewer.back")) { nav.back() }
           Marquee(stem(name), Type.bold.copy(fontSize = Type.bold.fontSize * 1.1f), c.ink, Modifier.weight(1f).padding(horizontal = 4.dp))
-          IconBtn(I.magnify, label = "Search", enabled = doc != null) { searching = true }
-          IconBtn(I.pencilOutline, label = "Mark up", enabled = doc != null) { marking = true }
-          IconBtn(I.toolboxOutline, label = "Tools for this PDF") { tools = true }
-          IconBtn(I.dotsVertical, label = "More") { more = true }
+          IconBtn(I.magnify, label = tr("viewer.search"), enabled = doc != null) { searching = true }
+          IconBtn(I.pencilOutline, label = tr("viewer.markUp"), enabled = doc != null) { marking = true }
+          IconBtn(I.toolboxOutline, label = tr("viewer.toolsForPdf")) { tools = true }
+          IconBtn(I.dotsVertical, label = tr("viewer.more")) { more = true }
         }
       }
     }
@@ -308,7 +307,7 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
         Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp, start = 16.dp, end = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
           if (markError.isNotEmpty()) T(markError, Type.small, c.accent, Modifier.padding(bottom = 8.dp).background(c.surface, RoundedCornerShape(Radius.tile)).padding(8.dp))
           Btn(
-            if (removals.isEmpty()) "Saved markup" else "Saved markup · ${removals.size} pending",
+            if (removals.isEmpty()) tr("viewer.savedMarkup") else "${tr("viewer.savedMarkup")} · ${removals.size} ${tr("viewer.pending")}",
             Modifier.padding(bottom = 8.dp), icon = I.fileDocumentEditOutline, height = 40.dp, enabled = !saving,
           ) { pen = false; live = null; savedMarks = null; savedMarksError = false; managingMarks = true }
           MarkupBar(state.currentSelection != null && !saving, pen, ink, onMark = markSelection, onPen = { if (!saving) pen = !pen }, onColor = { ink = it })
@@ -321,11 +320,11 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
           verticalAlignment = Alignment.CenterVertically,
         ) {
           T(
-            "Page $page of $pages", Type.label, c.onPanel,
-            Modifier.tap(shape = CircleShape, scaleTo = 0.94f, label = "Go to page") { jumping = true }.padding(horizontal = 14.dp, vertical = 8.dp),
+            tr("viewer.page", page, pages), Type.label, c.onPanel,
+            Modifier.tap(shape = CircleShape, scaleTo = 0.94f, label = tr("viewer.goToPage")) { jumping = true }.padding(horizontal = 14.dp, vertical = 8.dp),
           )
           Box(
-            Modifier.size(36.dp).tap(shape = CircleShape, scaleTo = 0.9f, label = "Page thumbnails") { thumbs = true }.background(c.accent, CircleShape),
+            Modifier.size(36.dp).tap(shape = CircleShape, scaleTo = 0.9f, label = tr("viewer.thumbnails")) { thumbs = true }.background(c.accent, CircleShape),
             contentAlignment = Alignment.Center,
           ) { Icon(I.viewGridOutline, 18.dp, Brand.ink) }
         }
@@ -334,7 +333,7 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
   }
 
   if (leaving) ConfirmDialog(
-    "Discard markup changes?", "Your new marks and pending removals won’t be saved.", "Discard", danger = true,
+    tr("viewer.discardTitle"), tr("viewer.discardBody"), tr("viewer.discard"), danger = true,
     onDismiss = { leaving = false },
   ) { leaving = false; stopMarking() }
 
@@ -348,7 +347,7 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
   )
 
   if (jumping) PromptDialog(
-    "Go to page", "$page", "1 to $pages", "Page number", "Go", keyboard = KeyboardType.Number, onClose = { jumping = false },
+    tr("editor.goToPage"), "$page", tr("editor.pageRange", pages), tr("editor.pageNumber"), tr("editor.go"), tr("files.cancel"), keyboard = KeyboardType.Number, onClose = { jumping = false },
   ) { typed -> typed.toIntOrNull()?.let { n -> scope.launch { state.scrollToPage((n - 1).coerceIn(0, pages - 1)) } } }
 
   if (thumbs) ModalBottomSheet({ thumbs = false }, containerColor = c.surface) {
@@ -359,7 +358,7 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
   // Opens all the way up, so a swipe scrolls the list instead of first dragging the sheet taller.
   if (tools) ModalBottomSheet({ tools = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface) {
     Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 18.dp).navigationBarsPadding().verticalScroll(rememberScrollState())) {
-      T("Use a tool on this PDF", Type.bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+      T(tr("viewer.toolsTitle"), Type.bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
       pdfTools().forEach { t ->
         Row(
           Modifier.fillMaxWidth().tap(pressed = c.sunken, shape = RoundedCornerShape(Radius.tile), label = toolTitle(t)) { tools = false; nav.toolWith(t.id, path, name) }
@@ -378,9 +377,9 @@ fun PdfViewerScreen(path: String, name: String, driveId: String? = null, revisio
 
   if (more) ModalBottomSheet({ more = false }, containerColor = c.surface) {
     Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 18.dp).navigationBarsPadding()) {
-      MenuRow(I.shareVariantOutline, "Share") { more = false; share(path, name) }
-      MenuRow(I.printerOutline, "Print") { more = false; printPdf(path, name) }
-      MenuRow(I.openInNew, "Open in another app") { more = false; openExternally(path, name) }
+      MenuRow(I.shareVariantOutline, tr("viewer.share")) { more = false; share(path, name) }
+      MenuRow(I.printerOutline, tr("viewer.print")) { more = false; printPdf(path, name) }
+      MenuRow(I.openInNew, tr("viewer.openExternal")) { more = false; openExternally(path, name) }
     }
   }
 
@@ -394,13 +393,13 @@ private fun SavedMarkupSheet(
 ) {
   ModalBottomSheet(onDismiss, containerColor = c.surface) {
     Column(Modifier.padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-      T("Saved markup", Type.bold)
+      T(tr("viewer.savedMarkup"), Type.bold)
       T(
         when {
-          failed -> "Couldn’t read saved markup. Close this list to try again."
-          marks == null -> "Loading saved markup…"
-          marks.isEmpty() -> "No removable marks. Older marks that were flattened into the page can’t be removed individually."
-          else -> "Tap a mark to find it. Removals take effect when you save."
+          failed -> tr("viewer.markupReadError")
+          marks == null -> tr("viewer.loadingMarkup")
+          marks.isEmpty() -> tr("viewer.noRemovableMarks")
+          else -> tr("viewer.tapMark")
         },
         Type.small, c.sub, Modifier.padding(vertical = 8.dp),
       )
@@ -408,23 +407,23 @@ private fun SavedMarkupSheet(
         val pages = marks.groupBy { it.key.page }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).weight(1f, fill = false)) {
           pages.forEach { (page, pageMarks) ->
-            item { T("Page ${page + 1}", Type.bold, c.sub, Modifier.padding(top = 12.dp, bottom = 4.dp)) }
+            item { T(tr("editor.page", page + 1), Type.bold, c.sub, Modifier.padding(top = 12.dp, bottom = 4.dp)) }
             items(pageMarks.size, key = { i -> "${page}:${pageMarks[i].key.id}" }) { i ->
               val mark = pageMarks[i]
               val pending = mark.key in removals
               val title = "${i + 1}. ${mark.label}"
               Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                  Modifier.weight(1f).tap(shape = RoundedCornerShape(Radius.tile), label = "Find ${mark.label} ${i + 1} on page ${page + 1}") { onLocate(mark) }
+                  Modifier.weight(1f).tap(shape = RoundedCornerShape(Radius.tile), label = tr("viewer.findMark", mark.label, i + 1, page + 1)) { onLocate(mark) }
                     .padding(vertical = 12.dp, horizontal = 6.dp),
                   horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
                   Box(Modifier.size(12.dp).background(Color(mark.color), CircleShape).border(1.dp, c.lineStrong, CircleShape))
                   T(title, Type.item, c.ink, maxLines = 1)
                 }
-                val action = if (pending) "Keep" else "Remove"
+                val action = if (pending) tr("viewer.keep") else tr("tool.remove")
                 Btn(
-                  action, Modifier.semantics { contentDescription = "$action ${mark.label} ${i + 1} on page ${page + 1}" },
+                  action, Modifier.semantics { contentDescription = tr("viewer.markAction", action, mark.label, i + 1, page + 1) },
                   kind = BtnKind.Secondary, height = 48.dp,
                 ) { onToggle(mark.key) }
               }
@@ -432,7 +431,7 @@ private fun SavedMarkupSheet(
           }
         }
       }
-      Btn("Done", Modifier.fillMaxWidth().padding(top = 12.dp), onClick = onDismiss)
+      Btn(tr("viewer.done"), Modifier.fillMaxWidth().padding(top = 12.dp), onClick = onDismiss)
     }
   }
 }
@@ -476,14 +475,14 @@ private fun Thumbnails(path: String, pages: Int, current: Int, onPick: (Int) -> 
     itemsIndexed((0 until pages).toList()) { _, i ->
       val t = shots?.getOrNull(i)
       val img = rememberBitmap(t?.path, 300)
-      Column(Modifier.tap(scaleTo = 0.94f, label = "Page ${i + 1}") { onPick(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
+      Column(Modifier.tap(scaleTo = 0.94f, label = tr("editor.page", i + 1)) { onPick(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
         val shape = RoundedCornerShape(6.dp)
         Box(
           Modifier.fillMaxWidth().aspectRatio(if (t != null) t.width.toFloat() / t.height else 0.71f).clip(shape).background(c.page)
             .border(if (i == current) 2.5.dp else 0.6.dp, if (i == current) c.accent else c.lineStrong, shape),
           contentAlignment = Alignment.Center,
         ) {
-          if (img != null) Image(img, "Page ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+          if (img != null) Image(img, tr("editor.page", i + 1), Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
           else T("${i + 1}", Type.title, c.faint)
         }
         T("${i + 1}", Type.num, if (i == current) c.accent else c.sub, Modifier.padding(top = 4.dp))
@@ -495,12 +494,12 @@ private fun Thumbnails(path: String, pages: Int, current: Int, onPick: (Int) -> 
 @Composable
 private fun PasswordPrompt(name: String, wrong: Boolean, onCancel: () -> Unit, onSubmit: (String) -> Unit) {
   var typed by remember { mutableStateOf("") }
-  AppDialog(onCancel, "Password-protected PDF", "Enter the password for “${stem(name)}” to open it.") {
-    Field(typed, { typed = it }, Modifier.padding(top = 14.dp), "Password", secret = true, error = wrong, onDone = { if (typed.isNotEmpty()) onSubmit(typed) })
-    if (wrong) T("That password didn’t open it. Try again.", Type.small, c.accent, Modifier.padding(top = 6.dp))
+  AppDialog(onCancel, tr("viewer.passwordTitle"), tr("viewer.passwordPrompt", stem(name))) {
+    Field(typed, { typed = it }, Modifier.padding(top = 14.dp), tr("viewer.passwordField"), secret = true, error = wrong, onDone = { if (typed.isNotEmpty()) onSubmit(typed) })
+    if (wrong) T(tr("viewer.passwordWrong"), Type.small, c.accent, Modifier.padding(top = 6.dp))
     Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      Btn("Cancel", Modifier.weight(1f), kind = BtnKind.Secondary, onClick = onCancel)
-      Btn("Open", Modifier.weight(1f), kind = BtnKind.Accent, enabled = typed.isNotEmpty()) { onSubmit(typed) }
+      Btn(tr("viewer.cancel"), Modifier.weight(1f), kind = BtnKind.Secondary, onClick = onCancel)
+      Btn(tr("viewer.open"), Modifier.weight(1f), kind = BtnKind.Accent, enabled = typed.isNotEmpty()) { onSubmit(typed) }
     }
   }
 }

@@ -49,7 +49,7 @@ internal fun officeContent(path: String, name: String, metrics: PaperMetrics = P
       if (order.isNotEmpty()) return order
     }
     return parts.keys.mapNotNull { key -> fallback.matchEntire(key)?.groupValues?.get(1)?.toIntOrNull()?.let { it to key } }
-      .sortedBy { it.first }.map { "Sheet ${it.first}" to it.second }
+      .sortedBy { it.first }.map { tr("read.sheet", it.first) to it.second }
   }
   return when (ext) {
     "docx" -> {
@@ -153,7 +153,7 @@ fun OfficeViewScreen(path: String, name: String) {
         is OfficeContent.Slides -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
           itemsIndexed(read.pages) { i, blocks ->
             Column(Modifier.fillMaxWidth().background(c.surface).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              T("Slide ${i + 1}", Type.label, c.sub)
+              T(tr("read.slide", i + 1), Type.label, c.sub)
               if (blocks.isEmpty()) T(tr("read.blankSlide"), Type.small, c.sub)
               blocks.forEach { Block(it) }
             }

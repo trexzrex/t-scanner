@@ -48,13 +48,13 @@ import kotlinx.coroutines.delay
 private const val CONTACT = "github.com/trexzrex/t-scanner/issues"
 
 private val POINTS = listOf(
-  I.cellphoneLock to "Every tool runs on this phone",
-  I.googleDrive to "Google Drive sync is optional",
-  I.folderOutline to "Trash and version history stay on this device",
-  I.wifiOff to "PDF tools work offline",
+  I.cellphoneLock to "consent.local",
+  I.googleDrive to "consent.drive",
+  I.folderOutline to "consent.recovery",
+  I.wifiOff to "consent.offline",
 )
 
-private val PRIVACY = """1. What we collect
+internal val PRIVACY = """1. What we collect
 T-Scanner does not require an account to use its tools. If you enable Google Drive sync, the app stores your chosen Google account email and sync settings on this device. We do not receive your documents or account data.
 
 2. Where your files live
@@ -78,7 +78,7 @@ If this policy changes in a way that matters, the app will show it to you again 
 8. Contact
 Questions about this policy: $CONTACT"""
 
-private val TERMS = """1. The app
+internal val TERMS = """1. The app
 T-Scanner is provided free of charge, as is, for use on your own device.
 
 2. Your files are your responsibility
@@ -99,7 +99,7 @@ Google's terms apply to optional Google Drive sync. If you share or export a fil
 7. Changes
 If these terms change, the app will ask you to accept them again. Continuing to use it means you accept the version shown."""
 
-private val DOCS = mapOf("privacy" to ("Privacy Policy" to PRIVACY), "terms" to ("Terms & Conditions" to TERMS))
+private val DOCS get() = mapOf("privacy" to (tr("consent.privacy") to tr("consent.privacyBody")), "terms" to (tr("consent.terms") to tr("consent.termsBody")))
 
 /** First launch: a short tour, then the terms. Reading the terms again from Settings goes straight to them. */
 @Composable
@@ -119,7 +119,7 @@ private fun ConsentBody(onAccept: (() -> Unit)?, onClose: (() -> Unit)?) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
       if (onClose != null) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
-          IconBtn(I.close, 24.dp, label = "Close", onClick = onClose)
+          IconBtn(I.close, 24.dp, label = tr("common.close"), onClick = onClose)
         }
       }
       Column(
@@ -134,25 +134,25 @@ private fun ConsentBody(onAccept: (() -> Unit)?, onClose: (() -> Unit)?) {
           contentAlignment = Alignment.Center,
         ) { Icon(I.filePdfBox, 46.dp, Color.White) }
         T("T-Scanner", Type.largeTitle, modifier = Modifier.padding(top = 18.dp))
-        T("Your documents never leave this phone.", Type.body, c.sub, Modifier.padding(top = 4.dp), align = TextAlign.Center)
+        T(tr("consent.summary"), Type.body, c.sub, Modifier.padding(top = 4.dp), align = TextAlign.Center)
         Column(Modifier.fillMaxWidth().padding(top = 30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
           POINTS.forEachIndexed { i, (glyph, label) -> Stagger(i) { Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(34.dp).background(c.sunken, RoundedCornerShape(Radius.tile)), contentAlignment = Alignment.Center) { Icon(glyph, 18.dp, c.sub) }
             Spacer(Modifier.size(12.dp))
-            T(label, Type.body.copy(fontSize = Type.body.fontSize * 0.97f))
+            T(tr(label), Type.body.copy(fontSize = Type.body.fontSize * 0.97f))
           } } }
         }
       }
       Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp)) {
         if (onAccept != null) {
-          Tick(privacy, "I have read the", "Privacy Policy", { privacy = !privacy }) { doc = "privacy" }
-          Tick(terms, "I agree to the", "Terms & Conditions", { terms = !terms }) { doc = "terms" }
-          Btn("Continue", Modifier.fillMaxWidth().padding(top = 14.dp), enabled = privacy && terms, onClick = onAccept)
+          Tick(privacy, tr("consent.read"), tr("consent.privacy"), { privacy = !privacy }) { doc = "privacy" }
+          Tick(terms, tr("consent.agree"), tr("consent.terms"), { terms = !terms }) { doc = "terms" }
+          Btn(tr("onboarding.continue"), Modifier.fillMaxWidth().padding(top = 14.dp), enabled = privacy && terms, onClick = onAccept)
         } else {
-          T("Privacy Policy", Type.item, c.accent, Modifier.tap { doc = "privacy" }.padding(vertical = 11.dp))
-          T("Terms & Conditions", Type.item, c.accent, Modifier.tap { doc = "terms" }.padding(vertical = 11.dp))
+          T(tr("consent.privacy"), Type.item, c.accent, Modifier.tap { doc = "privacy" }.padding(vertical = 11.dp))
+          T(tr("consent.terms"), Type.item, c.accent, Modifier.tap { doc = "terms" }.padding(vertical = 11.dp))
         }
-        T("Last updated ${Terms.UPDATED}", Type.small, c.faint, Modifier.fillMaxWidth().padding(top = 14.dp), align = TextAlign.Center)
+        T(tr("consent.updated", Terms.UPDATED), Type.small, c.faint, Modifier.fillMaxWidth().padding(top = 14.dp), align = TextAlign.Center)
       }
     }
 
@@ -164,7 +164,7 @@ private fun ConsentBody(onAccept: (() -> Unit)?, onClose: (() -> Unit)?) {
       Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
           T(title, Type.title.copy(fontSize = Type.title.fontSize * 0.75f), modifier = Modifier.weight(1f))
-          IconBtn(I.close, 24.dp, label = "Close") { doc = null }
+          IconBtn(I.close, 24.dp, label = tr("common.close")) { doc = null }
         }
         T(body, Type.small.copy(fontSize = Type.small.fontSize * 1.07f, lineHeight = Type.small.lineHeight * 1.15f), c.sub,
           Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp))
